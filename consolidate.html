@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Consolidate · LLM Usage Dashboard</title>
+<style>
+  :root {
+    --bg: #0b0f17; --panel: #141a26; --panel-2: #1b2230; --border: #263043;
+    --text: #e6ebf2; --muted: #8a97ad; --accent: #5b8cff;
+    --claude: #d97757; --gemini: #4285f4; --codex: #10a37f; --deepinfra: #8b5cf6;
+    --deepseek: #6366f1; --image: #ec4899; --audio: #f59e0b; --video: #14b8a6;
+    --good: #3fb950; --warn: #d29922; --bad: #f85149; --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: radial-gradient(1200px 800px at 80% -10%, #1a2238 0%, var(--bg) 55%);
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 22px 22px 60px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 14px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px;
+          background: linear-gradient(135deg, var(--accent), var(--deepinfra)); }
+  .brand h1 { font-size: 18px; margin: 0; }
+  .brand small { color: var(--muted); font-size: 12px; }
+  .pill { padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; text-decoration: none;
+          background: var(--panel); border: 1px solid var(--border); color: var(--text); display: inline-block; cursor: pointer; }
+  .pill:hover { border-color: var(--accent); }
+  .pill.active { border-color: var(--accent); color: var(--accent); }
+  .menu { display: flex; gap: 8px; flex-wrap: wrap; }
+  .lead { color: var(--muted); font-size: 13.5px; margin: 4px 0 22px; max-width: 930px; line-height: 1.65; }
+  .lead b { color: var(--text); }
+  .lead code, .hint code, .method code { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #e6edf3; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; position: relative; overflow: hidden; }
+  .card .accent-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; }
+  .card .name { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; text-transform: uppercase; letter-spacing: .04em; }
+  .card .big { font-size: 29px; font-weight: 750; margin: 9px 0 3px; letter-spacing: -.02em; }
+  .card .sub { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .card.good .big { color: var(--good); }
+  .card.bad .big { color: var(--bad); }
+  .card.warn .big { color: var(--warn); }
+
+  .layout { display: grid; grid-template-columns: 1fr 1.25fr; gap: 16px; margin-bottom: 18px; align-items: start; }
+  @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+  .panel h2 { font-size: 14px; margin: 0 0 4px; font-weight: 700; }
+  .panel .panel-desc { color: var(--muted); font-size: 12px; line-height: 1.55; margin: 0 0 16px; }
+  .section-title { display: flex; align-items: center; gap: 10px; margin: 28px 0 12px; }
+  .section-title h2 { font-size: 16px; margin: 0; }
+  .section-title .step { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+          font-size: 12px; font-weight: 700; background: rgba(91,140,255,.16); color: var(--accent); }
+  .section-title small { color: var(--muted); font-size: 12px; margin-left: auto; }
+
+  .sub-row { display: grid; grid-template-columns: 26px 1fr 116px; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--border); }
+  .sub-row:last-of-type { border-bottom: none; }
+  .sub-row input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+  .sub-row .sub-name { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; }
+  .sub-row .sub-note { display: block; color: var(--muted); font-size: 11px; font-weight: 400; margin-top: 2px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: 0 0 auto; }
+  .money-input { position: relative; }
+  .money-input span { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 12px; }
+  .money-input input { padding-left: 23px; }
+  .field { width: 100%; padding: 9px 10px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--border);
+           color: var(--text); font-size: 13px; outline: none; font-family: inherit; }
+  .field:focus { border-color: var(--accent); }
+  .field.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .field:disabled { opacity: .45; cursor: not-allowed; }
+  label.field-label { display: block; font-size: 11px; color: var(--muted); margin: 0 0 6px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid3 { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 12px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 760px) { .grid4 { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 560px) { .grid2, .grid3, .grid4 { grid-template-columns: 1fr; } }
+  .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
+
+  .preset-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+  .preset-btn { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); border-radius: 10px;
+                padding: 8px 12px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; line-height: 1.35; font-family: inherit; }
+  .preset-btn small { display: block; color: var(--muted); font-weight: 400; font-size: 10.5px; margin-top: 2px; }
+  .preset-btn:hover { border-color: var(--accent); }
+  .preset-btn.active { border-color: var(--accent); background: rgba(91,140,255,.12); }
+  .preset-btn.active small { color: var(--text); }
+
+  .harness-box { margin-top: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2); padding: 16px; }
+  .harness-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .harness-head h3 { margin: 0 0 4px; font-size: 13.5px; }
+  .harness-head .hint { margin: 0; max-width: 600px; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .switch input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+  .harness-out { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 12px; }
+  @media (max-width: 760px) { .harness-out { grid-template-columns: 1fr; } }
+  .harness-metric .label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .harness-metric .value { font-size: 17px; font-weight: 700; margin-top: 3px; }
+  .harness-metric .sub { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.45; }
+
+  .media-head { display: grid; grid-template-columns: 1.05fr 1.75fr .9fr .65fr; gap: 8px; padding: 0 0 7px; border-bottom: 1px solid var(--border);
+                color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+  .media-row { display: grid; grid-template-columns: 1.05fr 1.75fr .9fr .65fr; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .media-row:last-child { border-bottom: none; }
+  .media-name { font-size: 13px; font-weight: 600; }
+  .media-name small { display: block; color: var(--muted); font-size: 10.5px; font-weight: 400; margin-top: 2px; }
+  .media-row select { width: 100%; padding: 8px 8px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text); font-size: 12px; outline: none; }
+  .media-row select:focus { border-color: var(--accent); }
+  .media-row input { width: 100%; }
+  .line-cost { text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .media-row.fixed .line-cost { color: var(--text); }
+  @media (max-width: 680px) {
+    .media-head { display: none; }
+    .media-row { grid-template-columns: 1fr 1fr; gap: 8px; padding: 13px 0; }
+    .media-name { grid-column: 1 / -1; }
+    .line-cost { grid-column: 1 / -1; text-align: left; }
+  }
+
+  .split-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 820px) { .split-bars { grid-template-columns: 1fr; } }
+  .bar-group h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 12px; }
+  .bar-row { margin-bottom: 10px; }
+  .bar-row .bar-top { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; margin-bottom: 4px; }
+  .bar-row .bar-top span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bar-track { height: 8px; border-radius: 20px; background: var(--panel-2); overflow: hidden; border: 1px solid var(--border); }
+  .bar-fill { height: 100%; border-radius: 20px; min-width: 2px; transition: width .2s ease; }
+  .bar-row.total { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .bar-row.total .bar-top { font-weight: 700; font-size: 13px; }
+  .bar-row.total .bar-top span:last-child { color: var(--text); }
+  .bar-row.empty .bar-fill { min-width: 0; }
+  .bar-group .tiny { color: var(--muted); font-size: 11px; margin-top: 10px; line-height: 1.5; }
+
+  .result-callout { border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 0 10px 10px 0;
+                    padding: 14px 16px; margin: 0 0 18px; font-size: 13px; line-height: 1.65; color: var(--muted); }
+  .result-callout b { color: var(--text); }
+  .result-callout.bad { border-left-color: var(--bad); }
+  .result-callout.good { border-left-color: var(--good); }
+
+  .table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 700px; }
+  th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: top; line-height: 1.45; }
+  thead th { background: var(--panel-2); color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr.highlight td { background: rgba(91,140,255,.06); }
+  tbody tr.selected td { background: rgba(99,102,241,.1); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .good { color: var(--good); } .bad { color: var(--bad); } .warn { color: var(--warn); } .muted { color: var(--muted); }
+  .badge { display: inline-block; font-size: 10px; padding: 2px 7px; border-radius: 20px; font-weight: 700; background: rgba(91,140,255,.16); color: var(--accent); margin-left: 6px; vertical-align: 1px; }
+  .badge.good { background: rgba(63,185,80,.15); color: var(--good); }
+  .badge.bad { background: rgba(248,81,73,.15); color: var(--bad); }
+
+  .proscons { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+  @media (max-width: 820px) { .proscons { grid-template-columns: 1fr; } }
+  .pc { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+  .pc h3 { margin: 0 0 10px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .pc ul { margin: 0; padding-left: 18px; }
+  .pc li { color: var(--muted); font-size: 13px; line-height: 1.65; margin-bottom: 6px; }
+  .pc li b { color: var(--text); }
+  .pc.gain { border-top: 2px solid var(--good); }
+  .pc.give { border-top: 2px solid var(--warn); }
+
+  .steps { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 18px; }
+  .steps h3 { margin: 0 0 10px; font-size: 14px; }
+  .steps ol { margin: 0; padding-left: 20px; }
+  .steps li { color: var(--muted); font-size: 13px; line-height: 1.7; margin-bottom: 6px; }
+  .steps li b { color: var(--text); }
+  .callout { border-left: 3px solid var(--warn); background: var(--panel); border-radius: 0 10px 10px 0; padding: 14px 16px;
+             font-size: 13px; color: var(--muted); line-height: 1.65; margin-bottom: 18px; }
+  .callout b { color: var(--text); }
+  .callout.info { border-left-color: var(--accent); }
+
+  details.method { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 18px; }
+  details.method summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--text); }
+  details.method .method-body { margin-top: 14px; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+  details.method ul { margin: 8px 0 0; padding-left: 18px; }
+  details.method li { margin-bottom: 5px; }
+  details.method a, footer a, .link { color: var(--accent); text-decoration: none; }
+  details.method a:hover, footer a:hover, .link:hover { text-decoration: underline; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 24px; line-height: 1.7; }
+  .reset-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+  .reset-btn { padding: 8px 12px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer;
+               background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
+  .reset-btn:hover { border-color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">🧩</div>
+      <div>
+        <h1>Consolidate</h1>
+        <small>Maxed-out plans + harness → one DeepInfra bill</small>
+      </div>
+    </div>
+    <nav class="menu">
+      <a class="pill" href="/">📊 Dashboard</a>
+      <a class="pill" href="/checks">🔎 Manual checks</a>
+      <a class="pill" href="/compare">⚖️ Compare</a>
+      <a class="pill active" href="/consolidate">🧩 Consolidate</a>
+      <a class="pill" href="/errors">⚠️ Errors</a>
+      <a class="pill" href="/mongo">🗄 Mongo</a>
+    </nav>
+  </header>
+
+  <p class="lead">
+    <b>What happens if you cancel Claude Pro, Gemini Advanced and Codex/ChatGPT Plus (3 × £20/mo), max all three out today, and move the whole workload — plus your commit/push/update harness — to DeepSeek on DeepInfra?</b>
+    Defaults now model that <b>maxed-out worst case</b>: 300M input + 60M output text tokens/month (50% cached), a harness doing <b>40 runs/day × 120k in + 10k out</b>, and the media mix below.
+    Every number is editable and updates live.
+  </p>
+
+  <!-- SUMMARY CARDS -->
+  <section class="cards" aria-live="polite">
+    <div class="card">
+      <div class="accent-bar" style="background:var(--muted)"></div>
+      <div class="name">Today · fixed subscriptions</div>
+      <div class="big" id="sumCurrent">£60.00</div>
+      <div class="sub" id="sumCurrentSub">3 plans × £20.00</div>
+    </div>
+    <div class="card good">
+      <div class="accent-bar" style="background:var(--good)"></div>
+      <div class="name">Consolidated · estimated</div>
+      <div class="big" id="sumNew">£40.17</div>
+      <div class="sub" id="sumNewSub">$50.85 · maxed-out text + harness + media</div>
+    </div>
+    <div class="card good" id="saveCard">
+      <div class="accent-bar" style="background:var(--good)"></div>
+      <div class="name">Estimated monthly saving</div>
+      <div class="big" id="sumSave">£19.83</div>
+      <div class="sub" id="sumSaveSub">33% lower · £237.90/year</div>
+    </div>
+    <div class="card warn" id="breakCard">
+      <div class="accent-bar" style="background:var(--warn)"></div>
+      <div class="name">Break-even usage</div>
+      <div class="big" id="sumBreak">792M</div>
+      <div class="sub" id="sumBreakSub">tokens/mo total incl. harness · 1.5× your estimate</div>
+    </div>
+  </section>
+
+  <div class="section-title">
+    <span class="step">1</span>
+    <h2>What you pay today</h2>
+    <small>Uncheck anything you plan to keep</small>
+  </div>
+  <div class="layout">
+    <div class="panel">
+      <h2>Current subscriptions</h2>
+      <p class="panel-desc">The three £20 plans are the baseline. Add any other AI bills (fal.ai, OpenRouter, RunPod, ElevenLabs, etc.) if you want the full consolidation picture.</p>
+
+      <div class="sub-row">
+        <input type="checkbox" id="claudeOn" aria-label="Include Claude Pro" />
+        <label for="claudeAmt" class="sub-name"><span class="dot" style="background:var(--claude)"></span><span>Claude Pro<span class="sub-note">Anthropic · chat + Claude Code</span></span></label>
+        <div class="money-input"><span>£</span><input class="field num" id="claudeAmt" type="number" min="0" step="0.01" value="20" /></div>
+      </div>
+
+      <div class="sub-row">
+        <input type="checkbox" id="geminiOn" aria-label="Include Gemini Advanced" />
+        <label for="geminiAmt" class="sub-name"><span class="dot" style="background:var(--gemini)"></span><span>Gemini Advanced<span class="sub-note">Google One AI · Gemini app + Workspace</span></span></label>
+        <div class="money-input"><span>£</span><input class="field num" id="geminiAmt" type="number" min="0" step="0.01" value="20" /></div>
+      </div>
+
+      <div class="sub-row">
+        <input type="checkbox" id="codexOn" aria-label="Include Codex / ChatGPT Plus" />
+        <label for="codexAmt" class="sub-name"><span class="dot" style="background:var(--codex)"></span><span>Codex / ChatGPT Plus<span class="sub-note">OpenAI · Codex + ChatGPT</span></span></label>
+        <div class="money-input"><span>£</span><input class="field num" id="codexAmt" type="number" min="0" step="0.01" value="20" /></div>
+      </div>
+
+      <div class="sub-row">
+        <span></span>
+        <label for="otherAmt" class="sub-name"><span class="dot" style="background:var(--muted)"></span><span>Other AI bills<span class="sub-note">Optional · image / audio / routing tools</span></span></label>
+        <div class="money-input"><span>£</span><input class="field num" id="otherAmt" type="number" min="0" step="0.01" value="0" /></div>
+      </div>
+
+      <div class="reset-row">
+        <div class="hint">Billed monthly in GBP. DeepInfra is USD, so we convert at the rate on the right.</div>
+        <button type="button" class="reset-btn" id="resetBtn">↺ Reset defaults</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Exchange rate &amp; framing</h2>
+      <p class="panel-desc">DeepInfra prices are in USD; your subscriptions are in GBP. The rate only affects the comparison, not the underlying estimate.</p>
+      <div class="grid2">
+        <div>
+          <label class="field-label" for="fx">USD → GBP (£ per $1)</label>
+          <input class="field num" id="fx" type="number" min="0.01" step="0.01" value="0.79" />
+        </div>
+        <div>
+          <label class="field-label">What this page models</label>
+          <div class="field" style="display:flex;align-items:center;color:var(--muted);">Full consolidation · edit any plan</div>
+        </div>
+      </div>
+      <div class="callout info" style="margin:14px 0 0;">
+        <b>Short answer:</b> even with all three plans maxed out <b>and</b> a 40-run/day harness, DeepSeek V4.1 Flash comes to about <b>£40.17/mo</b> — <b>£19.83/mo cheaper</b> than £60.
+        You hit £60 at about <b>792M total tokens/month</b> (including harness), only <b>1.5×</b> this maxed-out workload. Add more harness runs or switch to V4 Pro and the bill crosses over.
+      </div>
+      <p class="hint" style="margin:12px 0 0;">
+        Want a hybrid? Uncheck one plan above to keep it, and the estimate shows the remaining savings.
+      </p>
+    </div>
+  </div>
+
+  <div class="section-title">
+    <span class="step">2</span>
+    <h2>What you would use instead</h2>
+    <small>All on one DeepInfra account</small>
+  </div>
+  <div class="panel">
+    <h2>DeepSeek text usage</h2>
+    <p class="panel-desc">
+      DeepSeek is the text model; DeepInfra is the provider and bill. Use the OpenAI-compatible endpoint
+      <code>https://api.deepinfra.com/v1/openai</code> for both interactive work and your harness. Cached input is context the provider reuses (system prompts, repo context, repeated chat history).
+    </p>
+    <div class="preset-row" role="group" aria-label="Direct text usage preset">
+      <button type="button" class="preset-btn" data-profile="typical">Typical<small>60M in / 10M out</small></button>
+      <button type="button" class="preset-btn active" data-profile="maxed">Maxed out<small>300M in / 60M out · 5× typical</small></button>
+      <button type="button" class="preset-btn" data-profile="extreme">Extreme<small>600M in / 120M out</small></button>
+    </div>
+    <div class="grid3">
+      <div>
+        <label class="field-label" for="model">Text model</label>
+        <select class="field" id="model">
+          <option value="v41flash">DeepSeek V4.1 Flash — $0.098 in / $0.294 out / $0.003 cached</option>
+          <option value="v4flash">DeepSeek V4 Flash — $0.090 in / $0.180 out / $0.018 cached</option>
+          <option value="v32">DeepSeek V3.2 — $0.260 in / $0.380 out / $0.130 cached</option>
+          <option value="v4pro">DeepSeek V4 Pro — $1.30 in / $2.60 out / $0.10 cached</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-label" for="inM">Direct text input / month (millions)</label>
+        <input class="field num" id="inM" type="number" min="0" step="1" value="300" />
+      </div>
+      <div>
+        <label class="field-label" for="outM">Direct text output / month (millions)</label>
+        <input class="field num" id="outM" type="number" min="0" step="1" value="60" />
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:12px;">
+      <div>
+        <label class="field-label" for="cachePct">Cached share of input tokens (%)</label>
+        <input class="field num" id="cachePct" type="number" min="0" max="100" step="5" value="50" />
+      </div>
+      <div>
+        <label class="field-label">Effective blended text rate</label>
+        <div class="field" id="blendedRate" style="display:flex;align-items:center;justify-content:flex-end;color:var(--muted);">—</div>
+      </div>
+    </div>
+    <p class="hint" style="margin:12px 0 0;">
+      <b>Why 300M / 60M?</b> Claude, Gemini and Codex cap plans with 5-hour + weekly compute limits, not published token counts. This is an illustrative heavy max-out (5× the typical month) across the three plans — change it to match your real usage. These numbers <b>exclude</b> the harness below.
+    </p>
+
+    <div class="harness-box">
+      <div class="harness-head">
+        <div>
+          <h3>🛠 Harness / automation workload</h3>
+          <p class="hint">Your commit / push / update harness runs on DeepInfra too. Add its tokens here so the estimate covers the whole workload, not just chat and coding.</p>
+        </div>
+        <label class="switch"><input type="checkbox" id="harnessOn" checked /> Include harness</label>
+      </div>
+      <div class="grid4">
+        <div>
+          <label class="field-label" for="runsPerDay">Runs / day</label>
+          <input class="field num" id="runsPerDay" type="number" min="0" step="1" value="40" />
+        </div>
+        <div>
+          <label class="field-label" for="daysPerMonth">Days / month</label>
+          <input class="field num" id="daysPerMonth" type="number" min="0" step="1" value="30" />
+        </div>
+        <div>
+          <label class="field-label" for="harnessInK">Input k tokens / run</label>
+          <input class="field num" id="harnessInK" type="number" min="0" step="1" value="120" />
+        </div>
+        <div>
+          <label class="field-label" for="harnessOutK">Output k tokens / run</label>
+          <input class="field num" id="harnessOutK" type="number" min="0" step="1" value="10" />
+        </div>
+      </div>
+      <div class="harness-out">
+        <div class="harness-metric">
+          <div class="label">Harness volume</div>
+          <div class="value" id="harnessTokens">—</div>
+          <div class="sub" id="harnessTokensSub">—</div>
+        </div>
+        <div class="harness-metric">
+          <div class="label">Harness cost</div>
+          <div class="value" id="harnessCost">—</div>
+          <div class="sub" id="harnessCostSub">—</div>
+        </div>
+        <div class="harness-metric">
+          <div class="label">£60 headroom</div>
+          <div class="value" id="harnessHeadroom">—</div>
+          <div class="sub" id="harnessHeadroomSub">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-title" style="margin:22px 0 8px;">
+      <h2 style="font-size:13px;">Media &amp; other modalities</h2>
+      <small style="margin-left:auto;">Same DeepInfra bill · optional</small>
+    </div>
+    <div class="media-head">
+      <div>Modality</div>
+      <div>Model</div>
+      <div>Monthly volume</div>
+      <div style="text-align:right;">Est. cost</div>
+    </div>
+
+    <div class="media-row">
+      <div class="media-name">🖼 Images<small>generation / editing</small></div>
+      <select id="imageModel" aria-label="Image model">
+        <option value="nano">Nano Banana 2 — $0.067/img</option>
+        <option value="seedream">Seedream 5.5 — $0.040/img</option>
+        <option value="fluxklein">FLUX.2 Klein 9B — $0.015/img</option>
+        <option value="geminiPro">Gemini 3 Pro Image — $0.134/img</option>
+        <option value="none">None — $0</option>
+      </select>
+      <input class="field num" id="images" type="number" min="0" step="1" value="60" aria-label="Images per month" />
+      <div class="line-cost" id="imageCost">$4.02</div>
+    </div>
+
+    <div class="media-row">
+      <div class="media-name">🗣 Text to speech<small>voiceover / narration</small></div>
+      <select id="ttsModel" aria-label="Text to speech model">
+        <option value="qwen">Qwen3-TTS — $20 / 1M chars</option>
+        <option value="chatterbox">Chatterbox Turbo — $1 / 1M chars</option>
+        <option value="kokoro">Kokoro-82M — $0.99 / 1M chars</option>
+        <option value="inworld">Inworld TTS 1.5 Max — $50 / 1M chars</option>
+        <option value="none">None — $0</option>
+      </select>
+      <input class="field num" id="ttsCharsK" type="number" min="0" step="1" value="50" aria-label="Thousands of characters per month" />
+      <div class="line-cost" id="ttsCost">$1.00</div>
+    </div>
+
+    <div class="media-row">
+      <div class="media-name">🎙 Transcription<small>speech to text</small></div>
+      <select id="asrModel" aria-label="Transcription model">
+        <option value="whisper">Whisper large-v3 — $0.00045/min</option>
+        <option value="turbo">Whisper large-v3-turbo — $0.0002/min</option>
+        <option value="none">None — $0</option>
+      </select>
+      <input class="field num" id="asrMin" type="number" min="0" step="1" value="120" aria-label="Audio minutes per month" />
+      <div class="line-cost" id="asrCost">$0.05</div>
+    </div>
+
+    <div class="media-row fixed">
+      <div class="media-name">🎵 Music<small>ACE-Step v1.5 XL</small></div>
+      <div class="hint">$0.001 / sec generated · $0.06 / min</div>
+      <input class="field num" id="musicMin" type="number" min="0" step="1" value="20" aria-label="Music minutes per month" />
+      <div class="line-cost" id="musicCost">$1.20</div>
+    </div>
+
+    <div class="media-row fixed">
+      <div class="media-name">🎬 Video<small>Wan2.2 T2V A14B</small></div>
+      <div class="hint">$0.033 / sec generated</div>
+      <input class="field num" id="videoSec" type="number" min="0" step="1" value="30" aria-label="Video seconds per month" />
+      <div class="line-cost" id="videoCost">$0.99</div>
+    </div>
+
+    <p class="hint" style="margin:12px 0 0;">
+      Volume units: images are count/month; TTS is <b>thousands of characters</b> (50 = 50,000 chars ≈ 45–60 min of speech); transcription is minutes of audio; music is minutes of generated audio; video is seconds of generated video.
+    </p>
+  </div>
+
+  <div class="section-title">
+    <span class="step">3</span>
+    <h2>The estimate</h2>
+    <small id="resultStamp">Live calculation</small>
+  </div>
+
+  <div class="result-callout good" id="resultCallout">
+    Loading estimate…
+  </div>
+
+  <div class="panel" style="margin-bottom:18px;">
+    <h2>Cost breakdown</h2>
+    <p class="panel-desc">Bars are scaled to the larger of today's cost and the consolidated estimate, so the saving is visible at a glance.</p>
+    <div class="split-bars">
+      <div class="bar-group">
+        <h3>Today · fixed subscriptions</h3>
+        <div id="todayBars"></div>
+        <div class="tiny">Paid whether you use the quota or not. Chat subscriptions do not include API access.</div>
+      </div>
+      <div class="bar-group">
+        <h3>Consolidated · DeepInfra</h3>
+        <div id="newBars"></div>
+        <div class="tiny" id="newBarsNote">Pay-as-you-go. No monthly minimum; spend scales with usage.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:18px;">
+    <h2>Scenarios at a glance</h2>
+    <p class="panel-desc">Direct text scenarios (what replaces the £20 plans) on the selected model, with your harness and media mix included in every cost. The break-even row solves for the direct text volume that matches today's total spend.</p>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Scenario</th>
+            <th class="num">Direct input/mo</th>
+            <th class="num">Direct output/mo</th>
+            <th class="num">Consolidated / mo</th>
+            <th class="num">vs today</th>
+            <th>Note</th>
+          </tr>
+        </thead>
+        <tbody id="scenarioBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:18px;">
+    <h2>Which DeepSeek model changes the answer</h2>
+    <p class="panel-desc">Your full workload (direct text + harness + media) priced on each DeepSeek model. Break-even is the total monthly token volume that equals today's total spend.</p>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th class="num">In / M</th>
+            <th class="num">Out / M</th>
+            <th class="num">Cached / M</th>
+            <th class="num">Cost at your usage</th>
+            <th class="num">Break-even tokens/mo</th>
+            <th>Verdict</th>
+          </tr>
+        </thead>
+        <tbody id="modelBody"></tbody>
+      </table>
+    </div>
+    <p class="hint" style="margin:12px 0 0;">
+      Rule of thumb: at maxed-out + harness volume, <b>V4.1 Flash</b> is the only frontier-ish model that fits £60; <b>V4 Flash</b> is slightly cheaper, while <b>V3.2</b> and <b>V4 Pro</b> blow past the budget. Reserve V4 Pro for small, hard tasks — not the whole workload.
+    </p>
+  </div>
+
+  <div class="section-title">
+    <span class="step">4</span>
+    <h2>What actually changes</h2>
+    <small>The non-cost part</small>
+  </div>
+
+  <div class="proscons">
+    <div class="pc gain">
+      <h3>✅ What you gain</h3>
+      <ul>
+        <li><b>One bill, one provider.</b> Text, images, TTS, transcription, music and video all sit under DeepInfra, with usage visible in one place.</li>
+        <li><b>API-first access.</b> DeepSeek via DeepInfra is OpenAI-compatible, so Open Interpreter, n8n, Hermes and your gateway can all call it directly.</li>
+        <li><b>No per-seat quotas.</b> You pay for tokens actually used, and unused months cost almost nothing.</li>
+        <li><b>Cheap experimentation.</b> Try V4.1 Flash, V4 Pro or a media model without changing subscriptions.</li>
+        <li><b>Harness on the same key.</b> Your commit/push/update automation shares the DeepInfra bill with chat, images and audio — no separate subscription or quota to burn through.</li>
+        <li><b>Still cheaper when maxed out.</b> Even at 300M in + 60M out/mo plus a 40-run/day harness, V4.1 Flash estimates at about £40/mo vs £60.</li>
+      </ul>
+    </div>
+    <div class="pc give">
+      <h3>⚠️ What you give up</h3>
+      <ul>
+        <li><b>The apps.</b> Claude.ai, Gemini and ChatGPT/Codex have polished chat UIs, mobile apps, projects and memory. You'll need Open WebUI, your gateway, or another front-end.</li>
+        <li><b>Workspace and IDE integration.</b> Gemini's Gmail/Docs/Sheets hooks and Codex's IDE/agent workflow are not reproduced by a raw API key.</li>
+        <li><b>Flat-rate predictability.</b> A runaway agent loop now costs money instead of hitting a quota. Set a prepaid balance and budget alerts.</li>
+        <li><b>Frontier polish on hard tasks.</b> V4.1 Flash is excellent value, but Claude/Opus-class long agentic reliability and Gemini's native image generation are different products.</li>
+        <li><b>DeepSeek is not an image/audio model.</b> You're consolidating the <i>provider and bill</i>; images and sound come from other DeepInfra-hosted models (Nano Banana, Seedream, FLUX, Qwen3-TTS, Whisper, ACE-Step, Wan).</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="callout info">
+    <b>Best-fit verdict:</b> even if you max out all three plans and run a 40-run/day commit/push/update harness on DeepInfra, the maxed-out estimate is still about <b>£40/mo vs £60</b> — roughly <b>£20/mo saved</b>.
+    The crossover is around <b>792M total tokens/month</b> (direct + harness) or roughly <b>133 harness runs/day</b> at 120k in + 10k out each. If your harness runs heavier than that, or you insist on V4 Pro, the bill can exceed £60 — but that is a volume/choice decision, not a reason to keep three flat subscriptions.
+  </div>
+
+  <div class="steps">
+    <h3>Migration checklist</h3>
+    <ol>
+      <li><b>Create a DeepInfra key</b> with a prepaid balance and a monthly budget alert. Start small — you can top up.</li>
+      <li><b>Point your tools and harness at</b> <code>https://api.deepinfra.com/v1/openai</code> and test DeepSeek V4.1 Flash on real prompts and one commit/push/update run before changing anything else.</li>
+      <li><b>Move media separately:</b> test 10 images on Nano Banana 2, one voiceover on Qwen3-TTS and a short clip on Whisper. Confirm quality before committing.</li>
+      <li><b>Keep a fallback:</b> if a hard task fails on V4.1 Flash, retry with V4 Pro or route just that task to a retained plan.</li>
+      <li><b>Run one overlap month.</b> Cancel each £20 plan only after the DeepInfra replacement has handled a full week of real work — including your heaviest harness days.</li>
+      <li><b>Check the invoice against this page</b> after 30 days. Update the direct token, harness and media volumes here with real numbers.</li>
+    </ol>
+  </div>
+
+  <details class="method">
+    <summary>Method, assumptions &amp; sources</summary>
+    <div class="method-body">
+      <p>
+        <b>Prices checked 26 December 2026</b> from DeepInfra's public model catalogue and model pages. DeepInfra bills in USD; converted to GBP at the rate in the calculator (default £0.79 per $1). All prices are standard pay-as-you-go, excluding priority/flex tiers, taxes/VAT, prepaid discounts, failed requests, image input tokens, and any chat-UI or hosting costs.
+      </p>
+      <ul>
+        <li><b>DeepSeek V4.1 Flash (1214):</b> $0.098/M input, $0.294/M output, $0.003/M cached input — <a href="https://deepinfra.com/deepseek-ai/DeepSeek-V4.1-Flash-1214" target="_blank" rel="noopener">deepinfra.com/deepseek-ai/DeepSeek-V4.1-Flash-1214</a></li>
+        <li><b>DeepSeek V4 Flash:</b> $0.09/M input, $0.18/M output, $0.018/M cached — <a href="https://deepinfra.com/deepseek-ai/DeepSeek-V4-Flash" target="_blank" rel="noopener">deepinfra.com/deepseek-ai/DeepSeek-V4-Flash</a></li>
+        <li><b>DeepSeek V3.2:</b> $0.26/M input, $0.38/M output, $0.13/M cached — <a href="https://deepinfra.com/deepseek-ai/DeepSeek-V3.2" target="_blank" rel="noopener">deepinfra.com/deepseek-ai/DeepSeek-V3.2</a></li>
+        <li><b>DeepSeek V4 Pro (0813):</b> $1.30/M input, $2.60/M output, $0.10/M cached — <a href="https://deepinfra.com/deepseek-ai/DeepSeek-V4-Pro-0813" target="_blank" rel="noopener">deepinfra.com/deepseek-ai/DeepSeek-V4-Pro-0813</a></li>
+        <li><b>Images:</b> Nano Banana 2 $0.067 per 1K image; Seedream 5.5 from $0.04025 per 2K image; FLUX.2 Klein 9B $0.015 per image; Gemini 3 Pro Image $0.134 per 1K/2K image — <a href="https://deepinfra.com/models/text-to-image" target="_blank" rel="noopener">deepinfra.com/models/text-to-image</a></li>
+        <li><b>Text to speech:</b> Qwen3-TTS $20/M characters; Chatterbox Turbo $1/M characters; Kokoro-82M $0.99/M characters; Inworld TTS 1.5 Max $50/M characters — <a href="https://deepinfra.com/models/text-to-speech" target="_blank" rel="noopener">deepinfra.com/models/text-to-speech</a></li>
+        <li><b>Transcription:</b> Whisper large-v3 $0.00045/min; Whisper large-v3-turbo $0.0002/min — <a href="https://deepinfra.com/openai/whisper-large-v3" target="_blank" rel="noopener">deepinfra.com/openai/whisper-large-v3</a></li>
+        <li><b>Music:</b> ACE-Step v1.5 XL SFT $0.001/sec — <a href="https://deepinfra.com/models/text-to-music" target="_blank" rel="noopener">deepinfra.com/models/text-to-music</a></li>
+        <li><b>Video:</b> Wan2.2-T2V-A14B $0.033/sec — <a href="https://deepinfra.com/models/text-to-video" target="_blank" rel="noopener">deepinfra.com/models/text-to-video</a></li>
+      </ul>
+      <p>
+        <b>Maxed-out assumption:</b> Claude Pro, Gemini Advanced and Codex/ChatGPT Plus all use 5-hour + weekly compute-based limits rather than published token caps. We model a heavy max-out of <b>300M input + 60M output tokens/month</b> across the three plans (5× the typical 60M/10M month, 50% cached). Sources: <a href="https://support.claude.com/en/articles/8325606-what-is-the-pro-plan" target="_blank" rel="noopener">Claude Pro limits</a>, <a href="https://support.google.com/gemini/answer/16275805" target="_blank" rel="noopener">Gemini Apps limits</a>, and <a href="https://learn.chatgpt.com/docs/pricing" target="_blank" rel="noopener">Codex pricing &amp; limits</a>. The vendors do not publish token counts for these caps, so treat 300M/60M as an editable planning assumption, not a measured quota.
+      </p>
+      <p>
+        <b>Harness assumption:</b> 40 runs/day × 30 days × 120k input + 10k output tokens/run = <b>144M input + 12M output tokens/month</b>, billed at the same DeepSeek model rates and cached share. At V4.1 Flash with 50% cached input, one run costs about <b>$0.009</b>; the default harness adds about <b>$10.80/mo</b>.
+      </p>
+      <p>
+        <b>Break-even formula:</b> after media and harness costs, the remaining monthly budget is divided by the blended per-million-token cost
+        <code>inRate × (1 − cachedShare) + cachedRate × cachedShare + (output/input ratio) × outRate</code>; then the harness tokens are added back for the total-token break-even. <b>Other default volumes are illustrative</b> (3 × £20 plans; 50% cached; 60 images; 50k TTS chars; 120 audio minutes; 20 music minutes; 30 video seconds). Replace them with your own usage from the dashboard or provider consoles for a tighter estimate.
+      </p>
+      <p>
+        <b>Not financial advice.</b> Prices and model availability change. Confirm live pricing and test outputs before cancelling paid plans.
+      </p>
+    </div>
+  </details>
+
+  <footer>
+    <a href="https://github.com/rifaterdemsahin/llm-usage-dashboard/actions/workflows/fly-deploy.yml" target="_blank" rel="noopener">
+      <img src="https://github.com/rifaterdemsahin/llm-usage-dashboard/actions/workflows/fly-deploy.yml/badge.svg" alt="Deploy to Fly.io" style="height:20px;vertical-align:middle;" /></a>
+    · <a href="https://github.com/rifaterdemsahin/llm-usage-dashboard" target="_blank" rel="noopener">GitHub repo</a>
+    · <a href="/">Dashboard</a> · <a href="/compare">Compare</a> · <a href="/checks">Manual checks</a>
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'llmdash.consolidate.v2';
+
+  const MODELS = {
+    v41flash: { name: 'DeepSeek V4.1 Flash', inRate: 0.098, outRate: 0.294, cachedRate: 0.003, url: 'https://deepinfra.com/deepseek-ai/DeepSeek-V4.1-Flash-1214' },
+    v4flash:  { name: 'DeepSeek V4 Flash',   inRate: 0.09,  outRate: 0.18,  cachedRate: 0.018, url: 'https://deepinfra.com/deepseek-ai/DeepSeek-V4-Flash' },
+    v32:      { name: 'DeepSeek V3.2',       inRate: 0.26,  outRate: 0.38,  cachedRate: 0.13,  url: 'https://deepinfra.com/deepseek-ai/DeepSeek-V3.2' },
+    v4pro:    { name: 'DeepSeek V4 Pro',     inRate: 1.30,  outRate: 2.60,  cachedRate: 0.10,  url: 'https://deepinfra.com/deepseek-ai/DeepSeek-V4-Pro-0813' }
+  };
+
+  const IMAGE_MODELS = {
+    nano:      { name: 'Nano Banana 2',       price: 0.067,    url: 'https://deepinfra.com/google/nano-banana-2' },
+    seedream:  { name: 'Seedream 5.5',        price: 0.04025,  url: 'https://deepinfra.com/ByteDance/Seedream-5.5' },
+    fluxklein: { name: 'FLUX.2 Klein 9B',     price: 0.015,    url: 'https://deepinfra.com/black-forest-labs/FLUX-2-klein-9b' },
+    geminiPro: { name: 'Gemini 3 Pro Image',  price: 0.134,    url: 'https://deepinfra.com/google/gemini-3-pro-image' },
+    none:      { name: 'None',                price: 0,        url: '' }
+  };
+
+  const TTS_MODELS = {
+    qwen:       { name: 'Qwen3-TTS',          pricePerMChars: 20,   url: 'https://deepinfra.com/Qwen/Qwen3-TTS' },
+    chatterbox: { name: 'Chatterbox Turbo',   pricePerMChars: 1,    url: 'https://deepinfra.com/ResembleAI/chatterbox-turbo' },
+    kokoro:     { name: 'Kokoro-82M',         pricePerMChars: 0.99, url: 'https://deepinfra.com/hexgrad/Kokoro-82M' },
+    inworld:    { name: 'Inworld TTS 1.5 Max',pricePerMChars: 50,   url: 'https://deepinfra.com/inworld-ai/inworld-tts-1.5-max' },
+    none:       { name: 'None',               pricePerMChars: 0,    url: '' }
+  };
+
+  const ASR_MODELS = {
+    whisper: { name: 'Whisper large-v3',       pricePerMin: 0.00045, url: 'https://deepinfra.com/openai/whisper-large-v3' },
+    turbo:   { name: 'Whisper large-v3-turbo', pricePerMin: 0.0002,  url: 'https://deepinfra.com/openai/whisper-large-v3-turbo' },
+    none:    { name: 'None',                   pricePerMin: 0,       url: '' }
+  };
+
+  const MUSIC = { name: 'ACE-Step v1.5 XL SFT', pricePerMin: 0.06, url: 'https://deepinfra.com/ACE-Step/acestep-v15-xl-sft' };
+  const VIDEO = { name: 'Wan2.2-T2V-A14B', pricePerSec: 0.033, url: 'https://deepinfra.com/Wan-AI/Wan2.2-T2V-A14B' };
+
+  const DEFAULTS = {
+    claudeOn: true, claudeAmt: 20,
+    geminiOn: true, geminiAmt: 20,
+    codexOn: true, codexAmt: 20,
+    otherAmt: 0,
+    fx: 0.79,
+    model: 'v41flash',
+    inM: 300, outM: 60, cachePct: 50,
+    harnessOn: true,
+    runsPerDay: 40, daysPerMonth: 30,
+    harnessInK: 120, harnessOutK: 10,
+    imageModel: 'nano', images: 60,
+    ttsModel: 'qwen', ttsCharsK: 50,
+    asrModel: 'whisper', asrMin: 120,
+    musicMin: 20,
+    videoSec: 30
+  };
+
+  const PROFILES = {
+    typical: { inM: 60, outM: 10 },
+    maxed:   { inM: 300, outM: 60 },
+    extreme: { inM: 600, outM: 120 }
+  };
+
+  const SCENARIOS = [
+    { key: 'light',   label: 'Light',     inM: 10,  outM: 2,   note: 'Casual chat, a few scripts' },
+    { key: 'typical', label: 'Typical',   inM: 60,  outM: 10,  note: 'Regular coding + chat' },
+    { key: 'maxed',   label: 'Maxed out', inM: 300, outM: 60,  note: 'All 3 plans hitting limits (5× typical)' },
+    { key: 'extreme', label: 'Extreme',   inM: 600, outM: 120, note: 'Sustained heavy agent loops across all 3' }
+  ];
+
+  const $ = (id) => document.getElementById(id);
+
+  function num(v) {
+    const n = parseFloat(v);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  }
+
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+  function gbp(n) {
+    const v = Number.isFinite(n) ? n : 0;
+    return '£' + v.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function usd(n, decimals) {
+    const v = Number.isFinite(n) ? n : 0;
+    const d = decimals === undefined ? 2 : decimals;
+    return '$' + v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+
+  function fmtM(n) {
+    if (!Number.isFinite(n) || n <= 0) return '0';
+    if (n >= 1000) return (n / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 }) + 'B';
+    if (n >= 100) return Math.round(n).toLocaleString('en-US') + 'M';
+    if (n >= 10) return n.toLocaleString('en-US', { maximumFractionDigits: 1 }) + 'M';
+    return n.toLocaleString('en-US', { maximumFractionDigits: 2 }) + 'M';
+  }
+
+  function pct(n) {
+    if (!Number.isFinite(n)) return '—';
+    return n.toLocaleString('en-GB', { maximumFractionDigits: 1 }) + '%';
+  }
+
+  function sanitiseState(s) {
+    if (!MODELS[s.model]) s.model = DEFAULTS.model;
+    if (!IMAGE_MODELS[s.imageModel]) s.imageModel = DEFAULTS.imageModel;
+    if (!TTS_MODELS[s.ttsModel]) s.ttsModel = DEFAULTS.ttsModel;
+    if (!ASR_MODELS[s.asrModel]) s.asrModel = DEFAULTS.asrModel;
+    s.claudeOn = !!s.claudeOn;
+    s.geminiOn = !!s.geminiOn;
+    s.codexOn = !!s.codexOn;
+    s.claudeAmt = num(s.claudeAmt);
+    s.geminiAmt = num(s.geminiAmt);
+    s.codexAmt = num(s.codexAmt);
+    s.otherAmt = num(s.otherAmt);
+    s.fx = Math.max(0.01, num(s.fx) || DEFAULTS.fx);
+    s.inM = num(s.inM);
+    s.outM = num(s.outM);
+    s.cachePct = clamp(num(s.cachePct), 0, 100);
+    s.harnessOn = !!s.harnessOn;
+    s.runsPerDay = num(s.runsPerDay);
+    s.daysPerMonth = num(s.daysPerMonth);
+    s.harnessInK = num(s.harnessInK);
+    s.harnessOutK = num(s.harnessOutK);
+    s.images = num(s.images);
+    s.ttsCharsK = num(s.ttsCharsK);
+    s.asrMin = num(s.asrMin);
+    s.musicMin = num(s.musicMin);
+    s.videoSec = num(s.videoSec);
+    return s;
+  }
+
+  // readState loads the saved snapshot (used once on page load).
+  function readState() {
+    const s = Object.assign({}, DEFAULTS);
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved && typeof saved === 'object') {
+          for (const k of Object.keys(DEFAULTS)) {
+            if (saved[k] !== undefined) s[k] = saved[k];
+          }
+        }
+      }
+    } catch (e) {}
+    return sanitiseState(s);
+  }
+
+  // readDOM is what live edits use: the inputs are the source of truth.
+  function readDOM() {
+    return sanitiseState({
+      claudeOn: $('claudeOn').checked,
+      geminiOn: $('geminiOn').checked,
+      codexOn: $('codexOn').checked,
+      claudeAmt: $('claudeAmt').value,
+      geminiAmt: $('geminiAmt').value,
+      codexAmt: $('codexAmt').value,
+      otherAmt: $('otherAmt').value,
+      fx: $('fx').value,
+      model: $('model').value,
+      inM: $('inM').value,
+      outM: $('outM').value,
+      cachePct: $('cachePct').value,
+      harnessOn: $('harnessOn').checked,
+      runsPerDay: $('runsPerDay').value,
+      daysPerMonth: $('daysPerMonth').value,
+      harnessInK: $('harnessInK').value,
+      harnessOutK: $('harnessOutK').value,
+      imageModel: $('imageModel').value,
+      images: $('images').value,
+      ttsModel: $('ttsModel').value,
+      ttsCharsK: $('ttsCharsK').value,
+      asrModel: $('asrModel').value,
+      asrMin: $('asrMin').value,
+      musicMin: $('musicMin').value,
+      videoSec: $('videoSec').value
+    });
+  }
+
+  function writeState(s) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch (e) {}
+  }
+
+  function syncInputs(s) {
+    $('claudeOn').checked = !!s.claudeOn;
+    $('geminiOn').checked = !!s.geminiOn;
+    $('codexOn').checked = !!s.codexOn;
+    $('claudeAmt').value = s.claudeAmt;
+    $('geminiAmt').value = s.geminiAmt;
+    $('codexAmt').value = s.codexAmt;
+    $('otherAmt').value = s.otherAmt;
+    $('fx').value = s.fx;
+    $('model').value = s.model;
+    $('inM').value = s.inM;
+    $('outM').value = s.outM;
+    $('cachePct').value = s.cachePct;
+    $('harnessOn').checked = !!s.harnessOn;
+    $('runsPerDay').value = s.runsPerDay;
+    $('daysPerMonth').value = s.daysPerMonth;
+    $('harnessInK').value = s.harnessInK;
+    $('harnessOutK').value = s.harnessOutK;
+    $('imageModel').value = s.imageModel;
+    $('images').value = s.images;
+    $('ttsModel').value = s.ttsModel;
+    $('ttsCharsK').value = s.ttsCharsK;
+    $('asrModel').value = s.asrModel;
+    $('asrMin').value = s.asrMin;
+    $('musicMin').value = s.musicMin;
+    $('videoSec').value = s.videoSec;
+  }
+
+  function compute(s) {
+    const model = MODELS[s.model];
+    const cache = clamp(s.cachePct, 0, 100) / 100;
+    const effInRate = model.inRate * (1 - cache) + model.cachedRate * cache;
+
+    // Direct text: the work currently done in Claude / Gemini / Codex
+    const directTextUSD = s.inM * effInRate + s.outM * model.outRate;
+
+    // Harness: commit / push / update automation already running on DeepInfra
+    const harnessInM = s.harnessOn ? s.runsPerDay * s.daysPerMonth * s.harnessInK / 1000 : 0;
+    const harnessOutM = s.harnessOn ? s.runsPerDay * s.daysPerMonth * s.harnessOutK / 1000 : 0;
+    const harnessUSD = harnessInM * effInRate + harnessOutM * model.outRate;
+    const perRunUSD = (s.harnessInK / 1000) * effInRate + (s.harnessOutK / 1000) * model.outRate;
+
+    const textUSD = directTextUSD + harnessUSD;
+
+    const image = IMAGE_MODELS[s.imageModel];
+    const imageUSD = s.images * image.price;
+
+    const tts = TTS_MODELS[s.ttsModel];
+    const ttsUSD = (s.ttsCharsK * 1000 / 1e6) * tts.pricePerMChars;
+
+    const asr = ASR_MODELS[s.asrModel];
+    const asrUSD = s.asrMin * asr.pricePerMin;
+
+    const musicUSD = s.musicMin * MUSIC.pricePerMin;
+    const videoUSD = s.videoSec * VIDEO.pricePerSec;
+
+    const mediaUSD = imageUSD + ttsUSD + asrUSD + musicUSD + videoUSD;
+    const totalUSD = textUSD + mediaUSD;
+    const totalGBP = totalUSD * s.fx;
+
+    const currentGBP = (s.claudeOn ? s.claudeAmt : 0) + (s.geminiOn ? s.geminiAmt : 0) + (s.codexOn ? s.codexAmt : 0) + s.otherAmt;
+    const savingGBP = currentGBP - totalGBP;
+    const savingPct = currentGBP > 0 ? (savingGBP / currentGBP) * 100 : 0;
+
+    const budgetUSD = s.fx > 0 ? currentGBP / s.fx : 0;
+    // Harness and media are treated as fixed; solve for the direct text volume that hits today's budget.
+    const remainingUSD = budgetUSD - mediaUSD - harnessUSD;
+    const ratio = s.inM > 0 ? s.outM / s.inM : 0;
+    const denom = effInRate + ratio * model.outRate;
+    let breakEvenDirectInM = 0, breakEvenDirectOutM = 0;
+    let breakEvenInM = 0, breakEvenOutM = 0, breakEvenTotalM = 0;
+    if (remainingUSD > 0 && denom > 0) {
+      breakEvenDirectInM = remainingUSD / denom;
+      breakEvenDirectOutM = breakEvenDirectInM * ratio;
+      breakEvenInM = breakEvenDirectInM + harnessInM;
+      breakEvenOutM = breakEvenDirectOutM + harnessOutM;
+      breakEvenTotalM = breakEvenInM + breakEvenOutM;
+    }
+    const usageTotalM = s.inM + s.outM + harnessInM + harnessOutM;
+    const directUsageTotalM = s.inM + s.outM;
+    const headroom = usageTotalM > 0 ? breakEvenTotalM / usageTotalM : 0;
+    const harnessSharePct = usageTotalM > 0 ? ((harnessInM + harnessOutM) / usageTotalM) * 100 : 0;
+
+    // How many harness runs/day fit before hitting today's spend, with direct text + media already counted
+    const budgetAfterDirectAndMedia = budgetUSD - directTextUSD - mediaUSD;
+    const maxRunsPerDay = (s.daysPerMonth > 0 && perRunUSD > 0 && budgetAfterDirectAndMedia > 0)
+      ? budgetAfterDirectAndMedia / (perRunUSD * s.daysPerMonth) : 0;
+
+    return {
+      model, effInRate, directTextUSD, harnessInM, harnessOutM, harnessUSD, perRunUSD,
+      textUSD, imageUSD, ttsUSD, asrUSD, musicUSD, videoUSD,
+      mediaUSD, totalUSD, totalGBP, currentGBP, savingGBP, savingPct,
+      budgetUSD, remainingUSD, ratio, denom,
+      breakEvenDirectInM, breakEvenDirectOutM, breakEvenInM, breakEvenOutM, breakEvenTotalM,
+      usageTotalM, directUsageTotalM, headroom, harnessSharePct, maxRunsPerDay,
+      image, tts, asr
+    };
+  }
+
+  function barHTML(label, value, maxValue, color, opts) {
+    const o = opts || {};
+    const width = maxValue > 0 ? clamp((value / maxValue) * 100, 0, 100) : 0;
+    return '<div class="bar-row' + (value <= 0 ? ' empty' : '') + (o.total ? ' total' : '') + '">' +
+      '<div class="bar-top"><span>' + label + '</span><span>' + gbp(value) + '</span></div>' +
+      '<div class="bar-track"><div class="bar-fill" style="width:' + width.toFixed(2) + '%;background:' + color + '"></div></div>' +
+      '</div>';
+  }
+
+  function render() {
+    const s = readDOM();
+    writeState(s);
+    const c = compute(s);
+    const maxBar = Math.max(c.currentGBP, c.totalGBP, 0.01);
+
+    // ---- Summary cards ----
+    $('sumCurrent').textContent = gbp(c.currentGBP);
+    const parts = [];
+    if (s.claudeOn) parts.push('Claude ' + gbp(s.claudeAmt));
+    if (s.geminiOn) parts.push('Gemini ' + gbp(s.geminiAmt));
+    if (s.codexOn) parts.push('Codex ' + gbp(s.codexAmt));
+    if (s.otherAmt > 0) parts.push('Other ' + gbp(s.otherAmt));
+    $('sumCurrentSub').textContent = parts.length ? parts.join(' · ') : 'No subscriptions selected';
+
+    $('sumNew').textContent = gbp(c.totalGBP);
+    $('sumNewSub').textContent = usd(c.totalUSD) + ' · direct + harness + media';
+
+    const saveCard = $('saveCard');
+    const saveVal = $('sumSave');
+    const saveSub = $('sumSaveSub');
+    const saveAccent = saveCard.querySelector('.accent-bar');
+    if (c.savingGBP >= 0) {
+      saveCard.className = 'card good';
+      saveAccent.style.background = 'var(--good)';
+      saveVal.textContent = gbp(c.savingGBP);
+      saveSub.textContent = pct(c.savingPct) + ' lower · ' + gbp(c.savingGBP * 12) + '/year';
+    } else {
+      saveCard.className = 'card bad';
+      saveAccent.style.background = 'var(--bad)';
+      saveVal.textContent = gbp(Math.abs(c.savingGBP)) + ' more';
+      saveSub.textContent = 'Consolidation costs ' + pct(Math.abs(c.savingPct)) + ' more at these inputs';
+    }
+
+    const breakCard = $('breakCard');
+    const breakAccent = breakCard.querySelector('.accent-bar');
+    if (c.remainingUSD <= 0) {
+      breakCard.className = 'card bad';
+      breakAccent.style.background = 'var(--bad)';
+      $('sumBreak').textContent = '0';
+      $('sumBreakSub').textContent = 'Harness + media already exceed today\'s budget (' + gbp(c.currentGBP) + ')';
+    } else if (c.breakEvenTotalM <= 0) {
+      breakCard.className = 'card bad';
+      breakAccent.style.background = 'var(--bad)';
+      $('sumBreak').textContent = '0';
+      $('sumBreakSub').textContent = 'Set input or output tokens to compute break-even';
+    } else {
+      breakCard.className = 'card warn';
+      breakAccent.style.background = 'var(--warn)';
+      $('sumBreak').textContent = fmtM(c.breakEvenTotalM);
+      const headroomTxt = c.headroom > 0 ? ' · ' + c.headroom.toLocaleString('en-GB', { maximumFractionDigits: 1 }) + '× your estimate' : '';
+      $('sumBreakSub').textContent = 'tokens/mo total incl. harness on ' + c.model.name + headroomTxt;
+    }
+
+    // ---- Dynamic labels ----
+    $('blendedRate').textContent = usd(c.effInRate, 4) + ' / M input';
+    $('imageCost').textContent = usd(c.imageUSD);
+    $('ttsCost').textContent = usd(c.ttsUSD);
+    $('asrCost').textContent = usd(c.asrUSD);
+    $('musicCost').textContent = usd(c.musicUSD);
+    $('videoCost').textContent = usd(c.videoUSD);
+
+    // ---- Preset highlight ----
+    document.querySelectorAll('.preset-btn').forEach(function (btn) {
+      const p = PROFILES[btn.getAttribute('data-profile')];
+      const active = !!p && Math.abs(s.inM - p.inM) < 0.01 && Math.abs(s.outM - p.outM) < 0.01;
+      btn.classList.toggle('active', active);
+    });
+
+    // ---- Harness panel ----
+    if (s.harnessOn) {
+      $('harnessTokens').textContent = fmtM(c.harnessInM) + ' in + ' + fmtM(c.harnessOutM) + ' out';
+      $('harnessTokensSub').textContent = fmtM(c.harnessInM + c.harnessOutM) + ' tokens/mo · ' + pct(c.harnessSharePct) + ' of total text tokens';
+      $('harnessCost').textContent = gbp(c.harnessUSD * s.fx);
+      $('harnessCostSub').textContent = usd(c.harnessUSD) + '/mo · ' + usd(c.perRunUSD, 4) + ' per run';
+    } else {
+      $('harnessTokens').textContent = 'Excluded';
+      $('harnessTokensSub').textContent = 'Toggle “Include harness” to add it to the estimate';
+      $('harnessCost').textContent = '$0.00';
+      $('harnessCostSub').textContent = 'Not counted · one run would cost ' + usd(c.perRunUSD, 4);
+    }
+    if (c.maxRunsPerDay > 0) {
+      $('harnessHeadroom').textContent = '~' + Math.round(c.maxRunsPerDay).toLocaleString('en-GB') + ' runs/day';
+      $('harnessHeadroomSub').textContent = 'before hitting ' + gbp(c.currentGBP) + '/mo, after direct text + media';
+    } else {
+      $('harnessHeadroom').textContent = 'Over budget';
+      $('harnessHeadroomSub').textContent = 'Direct text + media already exceed ' + gbp(c.currentGBP) + '/mo at this run size';
+    }
+
+    // ---- Result callout ----
+    const callout = $('resultCallout');
+    if (c.currentGBP <= 0) {
+      callout.className = 'result-callout';
+      callout.innerHTML = '<b>Add at least one current subscription</b> to see the saving and break-even comparison. The consolidated estimate is <b>' + gbp(c.totalGBP) + '</b> (' + usd(c.totalUSD) + ') per month.';
+    } else if (c.savingGBP >= 0) {
+      callout.className = 'result-callout good';
+      const headroomTxt = c.headroom > 0 ? ' That is <b>' + c.headroom.toLocaleString('en-GB', { maximumFractionDigits: 1 }) + '×</b> your maxed-out + harness workload.' : '';
+      const harnessPhrase = s.harnessOn ? 'even with your harness included' : 'with the harness excluded';
+      callout.innerHTML = '<b>You would save about ' + gbp(c.savingGBP) + '/month (' + pct(c.savingPct) + ')</b> — roughly <b>' + gbp(c.savingGBP * 12) + '/year</b> — ' + harnessPhrase + '. ' +
+        'At ' + c.model.name + ' rates, today\'s ' + gbp(c.currentGBP) + ' budget buys about <b>' + fmtM(c.breakEvenTotalM) + ' total tokens/month</b> (' + fmtM(c.breakEvenInM) + ' in + ' + fmtM(c.breakEvenOutM) + ' out' + (s.harnessOn ? ', incl. harness' : ', harness excluded') + ') after media.' + headroomTxt;
+    } else {
+      callout.className = 'result-callout bad';
+      callout.innerHTML = '<b>At these inputs, consolidating would cost about ' + gbp(Math.abs(c.savingGBP)) + '/month more</b> than today\'s ' + gbp(c.currentGBP) + '. ' +
+        'Try <b>DeepSeek V4.1 Flash</b>, lower the direct text volume, reduce harness runs, or trim the media mix. Media + harness is ' + gbp((c.mediaUSD + c.harnessUSD) * s.fx) + ' of the ' + gbp(c.totalGBP) + ' estimate.';
+    }
+
+    // ---- Breakdown bars ----
+    let todayBars = '';
+    if (s.claudeOn) todayBars += barHTML('Claude Pro', s.claudeAmt, maxBar, 'var(--claude)');
+    if (s.geminiOn) todayBars += barHTML('Gemini Advanced', s.geminiAmt, maxBar, 'var(--gemini)');
+    if (s.codexOn) todayBars += barHTML('Codex / ChatGPT Plus', s.codexAmt, maxBar, 'var(--codex)');
+    if (s.otherAmt > 0) todayBars += barHTML('Other AI bills', s.otherAmt, maxBar, 'var(--muted)');
+    if (!todayBars) todayBars = '<div class="hint">No subscriptions selected.</div>';
+    todayBars += barHTML('Total today', c.currentGBP, maxBar, 'var(--text)', { total: true });
+    $('todayBars').innerHTML = todayBars;
+
+    const newGBP = (usdVal) => usdVal * s.fx;
+    let newBars = '';
+    newBars += barHTML('DeepSeek text · direct · ' + c.model.name.replace('DeepSeek ', ''), newGBP(c.directTextUSD), maxBar, 'var(--deepseek)');
+    if (s.harnessOn && c.harnessUSD > 0) {
+      newBars += barHTML('DeepSeek text · harness (' + s.runsPerDay.toLocaleString('en-GB') + ' runs/day)', newGBP(c.harnessUSD), maxBar, 'var(--accent)');
+    }
+    newBars += barHTML('Images · ' + c.image.name, newGBP(c.imageUSD), maxBar, 'var(--image)');
+    newBars += barHTML('Text to speech · ' + c.tts.name, newGBP(c.ttsUSD), maxBar, 'var(--audio)');
+    newBars += barHTML('Transcription · ' + c.asr.name, newGBP(c.asrUSD), maxBar, 'var(--audio)');
+    newBars += barHTML('Music · ' + MUSIC.name, newGBP(c.musicUSD), maxBar, 'var(--audio)');
+    newBars += barHTML('Video · ' + VIDEO.name, newGBP(c.videoUSD), maxBar, 'var(--video)');
+    newBars += barHTML('Total consolidated', c.totalGBP, maxBar, 'var(--good)', { total: true });
+    $('newBars').innerHTML = newBars;
+    $('newBarsNote').textContent = 'Pay-as-you-go in USD: ' + usd(c.totalUSD) + '/mo. No monthly minimum; spend scales with usage.';
+
+    // ---- Scenario table ----
+    const scenarioRows = [];
+    for (const sc of SCENARIOS) {
+      const textUSD = sc.inM * c.effInRate + sc.outM * c.model.outRate;
+      const totalUSD = textUSD + c.harnessUSD + c.mediaUSD;
+      const totalGBP = totalUSD * s.fx;
+      const diff = c.currentGBP - totalGBP;
+      const diffClass = diff >= 0 ? 'good' : 'bad';
+      const diffText = diff >= 0 ? 'save ' + gbp(diff) : 'costs ' + gbp(Math.abs(diff)) + ' more';
+      scenarioRows.push('<tr>' +
+        '<td><b>' + sc.label + '</b></td>' +
+        '<td class="num">' + sc.inM.toLocaleString('en-GB') + 'M</td>' +
+        '<td class="num">' + sc.outM.toLocaleString('en-GB') + 'M</td>' +
+        '<td class="num">' + gbp(totalGBP) + '<br><span class="muted">' + usd(totalUSD) + '</span></td>' +
+        '<td class="num ' + diffClass + '">' + diffText + '</td>' +
+        '<td class="muted">' + sc.note + (s.harnessOn ? ' · incl. harness' : ' · harness excluded') + '</td>' +
+        '</tr>');
+    }
+    // Your estimate row
+    {
+      const diff = c.savingGBP;
+      const diffClass = diff >= 0 ? 'good' : 'bad';
+      const diffText = diff >= 0 ? 'save ' + gbp(diff) : 'costs ' + gbp(Math.abs(diff)) + ' more';
+      scenarioRows.push('<tr class="highlight">' +
+        '<td><b>Your estimate</b><span class="badge">live</span></td>' +
+        '<td class="num">' + s.inM.toLocaleString('en-GB', { maximumFractionDigits: 2 }) + 'M</td>' +
+        '<td class="num">' + s.outM.toLocaleString('en-GB', { maximumFractionDigits: 2 }) + 'M</td>' +
+        '<td class="num">' + gbp(c.totalGBP) + '<br><span class="muted">' + usd(c.totalUSD) + '</span></td>' +
+        '<td class="num ' + diffClass + '">' + diffText + '</td>' +
+        '<td class="muted">Your inputs above' + (s.harnessOn ? ' · incl. harness' : ' · harness excluded') + '</td>' +
+        '</tr>');
+    }
+    // Break-even row
+    if (c.breakEvenTotalM > 0 && c.remainingUSD > 0) {
+      scenarioRows.push('<tr>' +
+        '<td><b>Break-even</b></td>' +
+        '<td class="num">' + fmtM(c.breakEvenDirectInM) + '</td>' +
+        '<td class="num">' + fmtM(c.breakEvenDirectOutM) + '</td>' +
+        '<td class="num">' + gbp(c.currentGBP) + '<br><span class="muted">' + usd(c.budgetUSD) + '</span></td>' +
+        '<td class="num muted">£0.00</td>' +
+        '<td class="muted">Direct text + harness + media = today\'s spend</td>' +
+        '</tr>');
+    } else {
+      scenarioRows.push('<tr>' +
+        '<td><b>Break-even</b></td>' +
+        '<td class="num">—</td><td class="num">—</td>' +
+        '<td class="num">' + gbp(c.currentGBP) + '</td><td class="num muted">—</td>' +
+        '<td class="bad">Harness + media exceed today\'s budget</td>' +
+        '</tr>');
+    }
+    $('scenarioBody').innerHTML = scenarioRows.join('');
+
+    // ---- Model comparison table ----
+    const modelRows = [];
+    for (const key of Object.keys(MODELS)) {
+      const m = MODELS[key];
+      const eff = m.inRate * (1 - clamp(s.cachePct, 0, 100) / 100) + m.cachedRate * clamp(s.cachePct, 0, 100) / 100;
+      const directAtUsage = s.inM * eff + s.outM * m.outRate;
+      const harnessAtUsage = c.harnessInM * eff + c.harnessOutM * m.outRate;
+      const totalAtUsage = directAtUsage + harnessAtUsage + c.mediaUSD;
+      const totalGBP = totalAtUsage * s.fx;
+      const remaining = c.budgetUSD - c.mediaUSD - harnessAtUsage;
+      const denom = eff + c.ratio * m.outRate;
+      const beDirectIn = remaining > 0 && denom > 0 ? remaining / denom : 0;
+      const beDirectOut = beDirectIn * c.ratio;
+      const beIn = remaining > 0 ? beDirectIn + c.harnessInM : 0;
+      const beOut = remaining > 0 ? beDirectOut + c.harnessOutM : 0;
+      const beTotal = beIn + beOut;
+      const selected = key === s.model;
+      let verdict;
+      if (selected) verdict = '<span class="badge good">selected</span> ' + (totalGBP <= c.currentGBP ? 'fits your budget' : 'over budget');
+      else if (totalGBP <= c.currentGBP * 0.75) verdict = '<span class="good">fits comfortably</span>';
+      else if (totalGBP <= c.currentGBP) verdict = '<span class="warn">fits tightly</span>';
+      else verdict = '<span class="bad">over budget</span>';
+      modelRows.push('<tr' + (selected ? ' class="selected"' : '') + '>' +
+        '<td><b>' + m.name + '</b>' + (key === 'v41flash' ? '<span class="badge">default</span>' : '') + '</td>' +
+        '<td class="num">' + usd(m.inRate, 3) + '</td>' +
+        '<td class="num">' + usd(m.outRate, 3) + '</td>' +
+        '<td class="num">' + usd(m.cachedRate, 3) + '</td>' +
+        '<td class="num">' + gbp(totalGBP) + '<br><span class="muted">' + usd(totalAtUsage) + '</span></td>' +
+        '<td class="num">' + (beTotal > 0 ? fmtM(beTotal) : '—') + '<br><span class="muted">' + (beTotal > 0 ? fmtM(beIn) + ' in + ' + fmtM(beOut) + ' out incl. harness' : 'harness + media over budget') + '</span></td>' +
+        '<td>' + verdict + '</td>' +
+        '</tr>');
+    }
+    $('modelBody').innerHTML = modelRows.join('');
+
+    $('resultStamp').textContent = 'Live calculation · USD→GBP ' + s.fx.toFixed(2) + ' · ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function bind() {
+    const ids = ['claudeOn','claudeAmt','geminiOn','geminiAmt','codexOn','codexAmt','otherAmt','fx',
+                 'model','inM','outM','cachePct','harnessOn','runsPerDay','daysPerMonth','harnessInK','harnessOutK',
+                 'imageModel','images','ttsModel','ttsCharsK','asrModel','asrMin','musicMin','videoSec'];
+    for (const id of ids) {
+      const el = $(id);
+      if (!el) continue;
+      el.addEventListener('input', render);
+      el.addEventListener('change', render);
+    }
+    document.querySelectorAll('.preset-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const p = PROFILES[btn.getAttribute('data-profile')];
+        if (!p) return;
+        $('inM').value = p.inM;
+        $('outM').value = p.outM;
+        render();
+      });
+    });
+    $('resetBtn').addEventListener('click', function () {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      syncInputs(DEFAULTS);
+      render();
+    });
+    // Disable amount/volume inputs when their checkbox is off (visual cue)
+    function syncDisabled() {
+      for (const pair of [['claudeOn','claudeAmt'],['geminiOn','geminiAmt'],['codexOn','codexAmt']]) {
+        $(pair[1]).disabled = !$(pair[0]).checked;
+      }
+      for (const id of ['runsPerDay','daysPerMonth','harnessInK','harnessOutK']) {
+        $(id).disabled = !$('harnessOn').checked;
+      }
+    }
+    for (const pair of [['claudeOn','claudeAmt'],['geminiOn','geminiAmt'],['codexOn','codexAmt'],['harnessOn', null]]) {
+      $(pair[0]).addEventListener('change', syncDisabled);
+    }
+    syncDisabled();
+  }
+
+  // Initialise
+  const initial = readState();
+  syncInputs(initial);
+  bind();
+  // Re-run disable state after reset by wrapping render? simple: observe checkboxes on reset via click
+  $('resetBtn').addEventListener('click', function () {
+    // run after syncInputs + render handlers above
+    setTimeout(function () {
+      for (const pair of [['claudeOn','claudeAmt'],['geminiOn','geminiAmt'],['codexOn','codexAmt']]) {
+        $(pair[1]).disabled = !$(pair[0]).checked;
+      }
+      for (const id of ['runsPerDay','daysPerMonth','harnessInK','harnessOutK']) {
+        $(id).disabled = !$('harnessOn').checked;
+      }
+    }, 0);
+  });
+  render();
+})();
+</script>
+</body>
+</html>

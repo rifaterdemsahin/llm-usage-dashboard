@@ -8,7 +8,7 @@
   :root {
     --bg: #0b0f17; --panel: #141a26; --panel-2: #1b2230; --border: #263043;
     --text: #e6ebf2; --muted: #8a97ad; --accent: #5b8cff;
-    --claude: #d97757; --gemini: #4285f4; --openrouter: #9b6bff; --radius: 14px;
+    --claude: #d97757; --gemini: #4285f4; --deepinfra: #8b5cf6; --radius: 14px;
   }
   * { box-sizing: border-box; }
   body {
@@ -20,7 +20,7 @@
   header.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 14px; flex-wrap: wrap; }
   .brand { display: flex; align-items: center; gap: 12px; }
   .logo { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px;
-          background: linear-gradient(135deg, var(--accent), var(--openrouter)); }
+          background: linear-gradient(135deg, var(--accent), var(--deepinfra)); }
   .brand h1 { font-size: 18px; margin: 0; }
   .brand small { color: var(--muted); font-size: 12px; }
   .pill { padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; text-decoration: none;
@@ -28,7 +28,7 @@
   .pill:hover { border-color: var(--accent); }
   .pill.active { border-color: var(--accent); color: var(--accent); }
   .menu { display: flex; gap: 8px; flex-wrap: wrap; }
-  .lead { color: var(--muted); font-size: 14px; margin: 4px 0 26px; max-width: 720px; line-height: 1.6; }
+  .lead { color: var(--muted); font-size: 14px; margin: 4px 0 26px; max-width: 760px; line-height: 1.6; }
 
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; position: relative; overflow: hidden; }
@@ -46,8 +46,6 @@
   .link .label { font-weight: 600; }
   .link .desc { color: var(--muted); font-size: 11px; }
   .link .arrow { color: var(--muted); }
-  .badge { font-size: 10px; padding: 3px 8px; border-radius: 20px; font-weight: 600; margin-left: auto;
-           background: rgba(155,107,255,.15); color: var(--openrouter); }
   footer { color: var(--muted); font-size: 12px; margin-top: 28px; }
   footer a { color: var(--accent); text-decoration: none; }
 </style>
@@ -66,58 +64,29 @@
       <a class="pill" href="/">📊 Dashboard</a>
       <a class="pill active" href="/checks">🔎 Manual checks</a>
       <a class="pill" href="/compare">⚖️ Compare</a>
+      <a class="pill" href="/consolidate">🧩 Consolidate</a>
       <a class="pill" href="/errors">⚠️ Errors</a>
       <a class="pill" href="/mongo">🗄 Mongo</a>
     </nav>
   </header>
 
   <p class="lead">
-    The dashboard pulls OpenRouter automatically and stores your numbers in MongoDB Atlas.
-    Use these direct links to double-check the source, grab figures that aren't pulled
-    automatically (Claude &amp; Gemini), or audit billing.
+    Check all 6 AI platforms — <b>Gemini</b>, <b>Claude</b>, <b>DeepInfra</b>, <b>OpenRouter</b>,
+    <b>fal.ai</b>, and <b>RunPod</b> — and verify remaining credits. Run
+    <code>python3 scripts/check_usage.py --from-keyvault</code> from the repo for live terminal output.
   </p>
 
   <p style="margin:0 0 18px;">
-    <button class="pill" onclick="['https://claude.ai/new#settings/usage','https://openrouter.ai/settings/credits','https://gemini.google.com/usage'].forEach(u=>window.open(u,'_blank'))" style="cursor:pointer;">↗ Open all usage pages</button>
+    <button class="pill" onclick="['https://aistudio.google.com/usage','https://console.anthropic.com/settings/usage','https://deepinfra.com/dash/account','https://openrouter.ai/settings/credits','https://fal.ai/dashboard/billing','https://www.runpod.io/console/user/billing'].forEach(u=>window.open(u,'_blank'))" style="cursor:pointer;">↗ Open all usage pages</button>
   </p>
 
   <div class="grid">
-
-    <!-- OpenRouter -->
-    <div class="card">
-      <div class="accent-bar" style="background:var(--openrouter)"></div>
-      <div class="head"><span class="dot" style="background:var(--openrouter)"></span> OpenRouter</div>
-      <p class="note">Pulled live by the dashboard. Use these to verify and to read request/token counts.</p>
-      <div class="links">
-        <a class="link" href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener">
-          <span><span class="label">Credits</span><br><span class="desc">Balance &amp; total spent</span></span><span class="arrow">↗</span></a>
-        <a class="link" href="https://openrouter.ai/activity" target="_blank" rel="noopener">
-          <span><span class="label">Activity</span><br><span class="desc">Requests &amp; tokens per model</span></span><span class="arrow">↗</span></a>
-        <a class="link" href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">
-          <span><span class="label">API keys</span><br><span class="desc">Manage keys</span></span><span class="arrow">↗</span></a>
-      </div>
-    </div>
-
-    <!-- Claude -->
-    <div class="card">
-      <div class="accent-bar" style="background:var(--claude)"></div>
-      <div class="head"><span class="dot" style="background:var(--claude)"></span> Claude (Anthropic)</div>
-      <p class="note">Entered manually — read cost, requests and tokens here, then put them in Settings.</p>
-      <div class="links">
-        <a class="link" href="https://console.anthropic.com/settings/usage" target="_blank" rel="noopener">
-          <span><span class="label">Usage</span><br><span class="desc">Requests &amp; tokens</span></span><span class="arrow">↗</span></a>
-        <a class="link" href="https://console.anthropic.com/settings/cost" target="_blank" rel="noopener">
-          <span><span class="label">Cost</span><br><span class="desc">Spend by period</span></span><span class="arrow">↗</span></a>
-        <a class="link" href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener">
-          <span><span class="label">Billing</span><br><span class="desc">Invoices &amp; credits</span></span><span class="arrow">↗</span></a>
-      </div>
-    </div>
 
     <!-- Gemini -->
     <div class="card">
       <div class="accent-bar" style="background:var(--gemini)"></div>
       <div class="head"><span class="dot" style="background:var(--gemini)"></span> Gemini (Google)</div>
-      <p class="note">Entered manually — figures live in AI Studio and Google Cloud billing.</p>
+      <p class="note">Account: <b>rifaterdemsahin@gmail.com</b> · Entered manually — figures live in AI Studio and Google Cloud billing.</p>
       <div class="links">
         <a class="link" href="https://aistudio.google.com/usage" target="_blank" rel="noopener">
           <span><span class="label">AI Studio usage</span><br><span class="desc">API usage overview</span></span><span class="arrow">↗</span></a>
@@ -128,6 +97,107 @@
       </div>
     </div>
 
+    <!-- Claude -->
+    <div class="card">
+      <div class="accent-bar" style="background:var(--claude)"></div>
+      <div class="head"><span class="dot" style="background:var(--claude)"></span> Claude (Anthropic)</div>
+      <p class="note">Account: <b>info@pexabo.com</b> · Entered manually — read cost, requests and tokens here, then put them in Settings.</p>
+      <div class="links">
+        <a class="link" href="https://console.anthropic.com/settings/usage" target="_blank" rel="noopener">
+          <span><span class="label">Usage</span><br><span class="desc">Requests &amp; tokens</span></span><span class="arrow">↗</span></a>
+        <a class="link" href="https://console.anthropic.com/settings/cost" target="_blank" rel="noopener">
+          <span><span class="label">Cost</span><br><span class="desc">Spend by period</span></span><span class="arrow">↗</span></a>
+        <a class="link" href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener">
+          <span><span class="label">Billing</span><br><span class="desc">Invoices &amp; credits</span></span><span class="arrow">↗</span></a>
+      </div>
+    </div>
+
+    <!-- DeepInfra -->
+    <div class="card">
+      <div class="accent-bar" style="background:var(--deepinfra)"></div>
+      <div class="head"><span class="dot" style="background:var(--deepinfra)"></span> DeepInfra</div>
+      <p class="note">Account: <b>info@pexabo.com</b> · Live-capable with a <code>billing:read</code> API key. Use these links to verify or grab manual numbers.</p>
+      <div class="links">
+        <a class="link" href="https://deepinfra.com/dash/account" target="_blank" rel="noopener">
+          <span><span class="label">Account</span><br><span class="desc">info@pexabo.com account settings</span></span><span class="arrow">↗</span></a>
+        <a class="link" href="https://deepinfra.com/dash/usage" target="_blank" rel="noopener">
+          <span><span class="label">Usage</span><br><span class="desc">Requests, tokens &amp; spend</span></span><span class="arrow">↗</span></a>
+        <a class="link" href="https://deepinfra.com/dash/billing" target="_blank" rel="noopener">
+          <span><span class="label">Billing</span><br><span class="desc">Balance &amp; invoices</span></span><span class="arrow">↗</span></a>
+        <a class="link" href="https://deepinfra.com/dash/api_keys" target="_blank" rel="noopener">
+          <span><span class="label">API keys</span><br><span class="desc">Enable billing:read scope</span></span><span class="arrow">↗</span></a>
+      </div>
+    </div>
+
+    <!-- OpenRouter -->
+    <div class="card">
+      <div class="accent-bar" style="background:#9b6bff"></div>
+      <div class="head"><span class="dot" style="background:#9b6bff"></span> OpenRouter</div>
+      <p class="note">Pulled live via <code>/api/v1/credits</code> &amp; <code>/api/v1/key</code>. Shows spend and remaining credits.</p>
+      <div class="links">
+        <a class="link" href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener">
+          <span><span class="label">Credits</span><br><span class="desc">Balance &amp; total spent</span></span><span class="arrow">↗</span></a>
+        <a class="link" href="https://openrouter.ai/activity" target="_blank" rel="noopener">
+          <span><span class="label">Activity</span><br><span class="desc">Requests &amp; tokens per model</span></span><span class="arrow">↗</span></a>
+        <a class="link" href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">
+          <span><span class="label">API keys</span><br><span class="desc">Manage keys &amp; limits</span></span><span class="arrow">↗</span></a>
+      </div>
+    </div>
+
+    <!-- fal.ai -->
+    <div class="card">
+      <div class="accent-bar" style="background:#ec4899"></div>
+      <div class="head"><span class="dot" style="background:#ec4899"></span> fal.ai</div>
+      <p class="note">Live-capable with a <code>BILLING</code> or <code>READONLY</code> API key (<code>billing:usage:read</code>).</p>
+      <div class="links">
+        <a class="link" href="https://fal.ai/dashboard/billing" target="_blank" rel="noopener">
+          <span><span class="label">Billing</span><br><span class="desc">Credits remaining &amp; top-ups</span></span><span class="arrow">↗</span></a>
+        <a class="link" href="https://fal.ai/dashboard/keys" target="_blank" rel="noopener">
+          <span><span class="label">API keys</span><br><span class="desc">Create BILLING/READONLY key</span></span><span class="arrow">↗</span></a>
+      </div>
+    </div>
+
+    <!-- RunPod -->
+    <div class="card">
+      <div class="accent-bar" style="background:#10b981"></div>
+      <div class="head"><span class="dot" style="background:#10b981"></span> RunPod</div>
+      <p class="note">Account: <b>rifaterdemsahin@gmail.com</b> · Pulled live via GraphQL <code>clientBalance</code>.</p>
+      <div class="links">
+        <a class="link" href="https://www.runpod.io/console/user/billing" target="_blank" rel="noopener">
+          <span><span class="label">Billing</span><br><span class="desc">Remaining credits &amp; invoices</span></span><span class="arrow">↗</span></a>
+        <a class="link" href="https://www.runpod.io/console/user/settings" target="_blank" rel="noopener">
+          <span><span class="label">Settings</span><br><span class="desc">API keys &amp; account</span></span><span class="arrow">↗</span></a>
+      </div>
+    </div>
+
+  </div>
+
+  <h2 style="font-size:16px;margin:30px 0 10px;">Other AI, Automation &amp; Infrastructure Systems</h2>
+  <p class="lead" style="margin-bottom:16px;">
+    Additional tools and hosting platforms in the stack alongside the 6 LLM/GPU providers above:
+  </p>
+  <div class="grid">
+    <div class="card">
+      <div class="accent-bar" style="background:#38bdf8"></div>
+      <div class="head"><span class="dot" style="background:#38bdf8"></span> Muse &amp; Nod</div>
+      <p class="note">AI assistant / productivity tools in active use. Track subscription or API billing in their account portals.</p>
+    </div>
+    <div class="card">
+      <div class="accent-bar" style="background:#ea4b71"></div>
+      <div class="head"><span class="dot" style="background:#ea4b71"></span> n8n &amp; Hermes</div>
+      <p class="note">Workflow automation (<b>n8n</b>) and agent runtime (<b>Hermes</b>) consuming LLM tokens via API keys and the gateway.</p>
+    </div>
+    <div class="card">
+      <div class="accent-bar" style="background:#d50c2d"></div>
+      <div class="head"><span class="dot" style="background:#d50c2d"></span> Hetzner &amp; LLM Gateway</div>
+      <p class="note">Infrastructure hosted on <b>Hetzner</b> and routed through <code>gateway.rifaterdemsahin.com</code>.</p>
+      <div class="links">
+        <a class="link" href="https://gateway.rifaterdemsahin.com" target="_blank" rel="noopener">
+          <span><span class="label">LLM Gateway</span><br><span class="desc">gateway.rifaterdemsahin.com</span></span><span class="arrow">↗</span></a>
+        <a class="link" href="https://console.hetzner.cloud/" target="_blank" rel="noopener">
+          <span><span class="label">Hetzner Cloud</span><br><span class="desc">Server hosting &amp; billing</span></span><span class="arrow">↗</span></a>
+      </div>
+    </div>
   </div>
 
   <footer>

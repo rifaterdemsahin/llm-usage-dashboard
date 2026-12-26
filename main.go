@@ -3,42 +3,88 @@ package main
 import (
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 )
 
-//go:embed index.html checks.html compare.html errors.html mongo.html
+//go:embed index.html checks.html compare.html consolidate.html errors.html mongo.html
 var content embed.FS
 
-const cookieName = "llmdash_session"
+const (
+	cookieName     = "llmdash_session"
+	oauthStateCook = "llmdash_oauth_state"
+	defaultAllowed = "info@deliverypilot.net"
+)
 
-// Credentials and signing key come from the environment (Fly secrets in prod).
+// Credentials, Azure Entra ID settings, and signing key come from the environment (Fly secrets in prod).
 type config struct {
-	user   string
-	pass   string
-	secret string
-	store  Store
+	user        string
+	pass        string
+	secret      string
+	azureTenant string
+	azureClient string
+	azureSecret string
+	allowedUser string
+	store       Store
+}
+
+func (c config) azureEnabled() bool {
+	return c.azureTenant != "" && c.azureClient != "" && c.azureSecret != ""
+}
+
+func (c config) isAllowedUser(email string) bool {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" {
+		return false
+	}
+	allow := c.allowedUser
+	if allow == "" {
+		allow = defaultAllowed
+	}
+	for _, entry := range strings.Split(allow, ",") {
+		if strings.ToLower(strings.TrimSpace(entry)) == email {
+			return true
+		}
+	}
+	return false
 }
 
 func main() {
-	cfg := config{
-		user:   os.Getenv("DASH_USER"),
-		pass:   os.Getenv("DASH_PASS"),
-		secret: os.Getenv("SESSION_SECRET"),
-		store:  newStore(),
+	allowed := os.Getenv("ALLOWED_USER")
+	if allowed == "" {
+		allowed = defaultAllowed
 	}
-	if cfg.user == "" || cfg.pass == "" {
-		log.Println("WARNING: DASH_USER / DASH_PASS not set — login will reject everyone")
+	cfg := config{
+		user:        os.Getenv("DASH_USER"),
+		pass:        os.Getenv("DASH_PASS"),
+		secret:      os.Getenv("SESSION_SECRET"),
+		azureTenant: os.Getenv("AZURE_TENANT_ID"),
+		azureClient: os.Getenv("AZURE_CLIENT_ID"),
+		azureSecret: os.Getenv("AZURE_CLIENT_SECRET"),
+		allowedUser: allowed,
+		store:       newStore(),
+	}
+	if cfg.azureEnabled() {
+		log.Printf("Azure Entra ID SSO enabled (tenant=%s, allowed=%s)", cfg.azureTenant, cfg.allowedUser)
+	} else {
+		log.Println("Azure Entra ID SSO not configured (AZURE_TENANT_ID / AZURE_CLIENT_ID / AZURE_CLIENT_SECRET)")
+	}
+	if !cfg.azureEnabled() && (cfg.user == "" || cfg.pass == "") {
+		log.Println("WARNING: Neither Azure SSO nor DASH_USER / DASH_PASS set — login will reject everyone")
 	}
 	if cfg.secret == "" {
 		cfg.secret = "dev-insecure-secret-change-me"
@@ -51,6 +97,9 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("/auth/login", cfg.azureLoginHandler)
+	mux.HandleFunc("/auth/callback", cfg.azureCallbackHandler)
+	mux.HandleFunc("/api/config", cfg.configHandler)
 	mux.HandleFunc("/api/login", cfg.loginHandler)
 	mux.HandleFunc("/api/logout", logoutHandler)
 	mux.HandleFunc("/api/me", cfg.meHandler)
@@ -65,7 +114,186 @@ func main() {
 	log.Fatal(http.ListenAndServe(":"+port, mux))
 }
 
-// ---------- handlers ----------
+// ---------- Azure Entra ID (OIDC) handlers ----------
+
+func (c config) configHandler(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"azureEnabled":    c.azureEnabled(),
+		"passwordEnabled": c.user != "" && c.pass != "",
+		"allowedUser":     c.allowedUser,
+	})
+}
+
+func (c config) redirectURI(r *http.Request) string {
+	scheme := "http"
+	if isHTTPS(r) {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host + "/auth/callback"
+}
+
+func randomState() (string, error) {
+	b := make([]byte, 24)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func (c config) azureLoginHandler(w http.ResponseWriter, r *http.Request) {
+	if !c.azureEnabled() {
+		http.Error(w, "Azure login is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	state, err := randomState()
+	if err != nil {
+		http.Error(w, "failed to generate state", http.StatusInternalServerError)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     oauthStateCook,
+		Value:    state,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   isHTTPS(r),
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   600,
+	})
+	primaryUser := strings.TrimSpace(strings.Split(c.allowedUser, ",")[0])
+	q := url.Values{}
+	q.Set("client_id", c.azureClient)
+	q.Set("response_type", "code")
+	q.Set("redirect_uri", c.redirectURI(r))
+	q.Set("response_mode", "query")
+	q.Set("scope", "openid profile email")
+	q.Set("state", state)
+	if primaryUser != "" {
+		q.Set("login_hint", primaryUser)
+	}
+	authURL := fmt.Sprintf("https://login.microsoftonline.com/%s/oauth2/v2.0/authorize?%s",
+		url.PathEscape(c.azureTenant), q.Encode())
+	http.Redirect(w, r, authURL, http.StatusFound)
+}
+
+func (c config) azureCallbackHandler(w http.ResponseWriter, r *http.Request) {
+	if !c.azureEnabled() {
+		http.Error(w, "Azure login is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	if errMsg := r.URL.Query().Get("error"); errMsg != "" {
+		desc := r.URL.Query().Get("error_description")
+		http.Redirect(w, r, "/?auth_error="+url.QueryEscape(errMsg+": "+desc), http.StatusFound)
+		return
+	}
+	state := r.URL.Query().Get("state")
+	code := r.URL.Query().Get("code")
+	ck, err := r.Cookie(oauthStateCook)
+	if err != nil || state == "" || subtle.ConstantTimeCompare([]byte(state), []byte(ck.Value)) != 1 {
+		http.Redirect(w, r, "/?auth_error="+url.QueryEscape("Invalid OAuth state. Please try again."), http.StatusFound)
+		return
+	}
+	// Clear state cookie
+	http.SetCookie(w, &http.Cookie{
+		Name:     oauthStateCook,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   isHTTPS(r),
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   -1,
+	})
+
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+
+	tokenURL := fmt.Sprintf("https://login.microsoftonline.com/%s/oauth2/v2.0/token", url.PathEscape(c.azureTenant))
+	form := url.Values{}
+	form.Set("client_id", c.azureClient)
+	form.Set("client_secret", c.azureSecret)
+	form.Set("grant_type", "authorization_code")
+	form.Set("code", code)
+	form.Set("redirect_uri", c.redirectURI(r))
+	form.Set("scope", "openid profile email")
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		http.Redirect(w, r, "/?auth_error="+url.QueryEscape("Token request error"), http.StatusFound)
+		return
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		http.Redirect(w, r, "/?auth_error="+url.QueryEscape("Azure token exchange failed"), http.StatusFound)
+		return
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		log.Printf("azure token exchange failed: HTTP %d: %s", resp.StatusCode, string(body))
+		http.Redirect(w, r, "/?auth_error="+url.QueryEscape(fmt.Sprintf("Azure token error (HTTP %d)", resp.StatusCode)), http.StatusFound)
+		return
+	}
+
+	var tok struct {
+		IDToken string `json:"id_token"`
+	}
+	if err := json.Unmarshal(body, &tok); err != nil || tok.IDToken == "" {
+		http.Redirect(w, r, "/?auth_error="+url.QueryEscape("Missing ID token from Azure"), http.StatusFound)
+		return
+	}
+
+	email, err := extractIDTokenUser(tok.IDToken)
+	if err != nil {
+		http.Redirect(w, r, "/?auth_error="+url.QueryEscape("Could not read Azure user identity"), http.StatusFound)
+		return
+	}
+	if !c.isAllowedUser(email) {
+		log.Printf("azure login denied for %q (allowed=%q)", email, c.allowedUser)
+		http.Redirect(w, r, "/?auth_error="+url.QueryEscape(fmt.Sprintf("Account %s is not authorized. Sign in as %s.", email, c.allowedUser)), http.StatusFound)
+		return
+	}
+
+	normalized := strings.ToLower(strings.TrimSpace(email))
+	http.SetCookie(w, &http.Cookie{
+		Name:     cookieName,
+		Value:    makeToken(normalized, c.secret),
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   isHTTPS(r),
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   60 * 60 * 24 * 365, // 1 year
+	})
+	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+func extractIDTokenUser(idToken string) (string, error) {
+	parts := strings.Split(idToken, ".")
+	if len(parts) < 2 {
+		return "", fmt.Errorf("invalid jwt")
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return "", err
+	}
+	var claims struct {
+		PreferredUsername string `json:"preferred_username"`
+		Email             string `json:"email"`
+		UPN               string `json:"upn"`
+	}
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		return "", err
+	}
+	for _, candidate := range []string{claims.PreferredUsername, claims.Email, claims.UPN} {
+		if strings.TrimSpace(candidate) != "" {
+			return strings.TrimSpace(candidate), nil
+		}
+	}
+	return "", fmt.Errorf("no username claim")
+}
+
+// ---------- Password login fallback ----------
 
 func (c config) loginHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -81,7 +309,7 @@ func (c config) loginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userOK := c.user != "" && subtle.ConstantTimeCompare([]byte(body.User), []byte(c.user)) == 1
+	userOK := c.user != "" && subtle.ConstantTimeCompare([]byte(strings.ToLower(strings.TrimSpace(body.User))), []byte(strings.ToLower(strings.TrimSpace(c.user)))) == 1
 	passOK := c.pass != "" && subtle.ConstantTimeCompare([]byte(body.Pass), []byte(c.pass)) == 1
 	if !userOK || !passOK {
 		w.Header().Set("Content-Type", "application/json")
@@ -92,12 +320,12 @@ func (c config) loginHandler(w http.ResponseWriter, r *http.Request) {
 
 	http.SetCookie(w, &http.Cookie{
 		Name:     cookieName,
-		Value:    makeToken(c.user, c.secret),
+		Value:    makeToken(strings.ToLower(strings.TrimSpace(c.user)), c.secret),
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   isHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
-		MaxAge:   60 * 60 * 24 * 365, // 1 year — "don't ask again"
+		MaxAge:   60 * 60 * 24 * 365, // 1 year
 	})
 	writeJSON(w, http.StatusOK, map[string]string{"user": c.user})
 }
@@ -137,6 +365,8 @@ func staticHandler(w http.ResponseWriter, r *http.Request) {
 		file = "checks.html"
 	case "/compare", "/compare.html":
 		file = "compare.html"
+	case "/consolidate", "/consolidate.html":
+		file = "consolidate.html"
 	case "/errors", "/errors.html":
 		file = "errors.html"
 	case "/mongo", "/mongo.html":
@@ -156,7 +386,6 @@ func staticHandler(w http.ResponseWriter, r *http.Request) {
 
 // ---------- helpers ----------
 
-// makeToken returns "<base64(user)>.<hmac>" signed with the session secret.
 func makeToken(user, secret string) string {
 	payload := base64.RawURLEncoding.EncodeToString([]byte(user))
 	return payload + "." + sign(payload, secret)
@@ -196,7 +425,6 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-// currentUser returns the authenticated user from the session cookie.
 func (c config) currentUser(r *http.Request) (string, bool) {
 	ck, err := r.Cookie(cookieName)
 	if err != nil {
@@ -218,7 +446,7 @@ func (c config) settingsHandler(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodGet:
-		c.seedFromVault(ctx, user) // populate provider keys from Fly secrets (sourced from Azure Key Vault)
+		c.seedFromVault(ctx, user)
 		data, err := c.store.Get(ctx, user)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -244,8 +472,6 @@ func (c config) settingsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// dbStatusHandler reports whether the active store is MongoDB Atlas or the
-// in-memory fallback, plus the configured database and cache TTL.
 func (c config) dbStatusHandler(w http.ResponseWriter, r *http.Request) {
 	if _, ok := c.currentUser(r); !ok {
 		w.WriteHeader(http.StatusUnauthorized)
@@ -266,8 +492,7 @@ func (c config) dbStatusHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // seedFromVault populates the user's stored provider API keys from environment
-// variables (Fly secrets, originally sourced from the Azure "delivery pilot" Key
-// Vault). It only fills keys that aren't set yet, so user edits are never clobbered.
+// variables (Fly secrets, originally sourced from the Azure dp-kv-deliverypilot Key Vault).
 func (c config) seedFromVault(ctx context.Context, user string) {
 	data, err := c.store.Get(ctx, user)
 	if err != nil {
@@ -290,9 +515,12 @@ func (c config) seedFromVault(ctx context.Context, user string) {
 			}
 		}
 	}
-	seed("openrouter", "OPENROUTER_API_KEY")
-	seed("claude", "ANTHROPIC_API_KEY")
 	seed("gemini", "GEMINI_API_KEY")
+	seed("claude", "ANTHROPIC_API_KEY")
+	seed("deepinfra", "DEEPINFRA_API_KEY")
+	seed("openrouter", "OPENROUTER_API_KEY")
+	seed("fal", "FAL_API_KEY")
+	seed("runpod", "RUNPOD_API_KEY")
 	if changed {
 		if err := c.store.Set(ctx, user, data); err != nil {
 			log.Printf("seedFromVault save failed: %v", err)
@@ -300,20 +528,19 @@ func (c config) seedFromVault(ctx context.Context, user string) {
 	}
 }
 
-// usageHandler pulls live usage server-side using the credentials saved in Atlas.
-// Running server-side avoids the browser CORS limits the providers impose.
-//
-// Results are cached in MongoDB so repeated loads don't re-hit the provider API.
-// Pass ?force=1 to bypass the cache. Cache TTL is USAGE_CACHE_TTL seconds (default 1h).
+// usageHandler pulls live usage & leftover credits server-side for DeepInfra, OpenRouter,
+// fal.ai, and RunPod using keys saved in Atlas/secrets.
+// Pass ?force=1 to bypass cache. Cache TTL is USAGE_CACHE_TTL seconds (default 1h).
 func (c config) usageHandler(w http.ResponseWriter, r *http.Request) {
 	user, ok := c.currentUser(r)
 	if !ok {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 
+	c.seedFromVault(ctx, user)
 	data, err := c.store.Get(ctx, user)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -325,54 +552,69 @@ func (c config) usageHandler(w http.ResponseWriter, r *http.Request) {
 
 	force := r.URL.Query().Get("force") == "1"
 	ttl := usageCacheTTL()
+	out := map[string]any{"cached": false}
+	dirty := false
 
-	// Serve fresh cache without sending the same query again.
-	if !force {
-		if cached, age, ok := readCache(data, "openrouter", ttl); ok {
-			writeJSON(w, http.StatusOK, map[string]any{
-				"openrouter": cached, "cached": true, "ageSeconds": int(age.Seconds()),
-				"today": c.todaySpend(ctx, user),
-			})
+	// Helper to fetch a provider with caching & stale fallback
+	pull := func(name string, fetchFn func(string) (map[string]any, error)) {
+		if !force {
+			if cached, _, ok := readCache(data, name, ttl); ok {
+				out[name] = cached
+				return
+			}
+		}
+		key := nestedString(data, "keys", name)
+		if key == "" {
+			out[name] = nil
 			return
 		}
-	}
-
-	out := map[string]any{"cached": false}
-	if key := nestedString(data, "keys", "openrouter"); key != "" {
-		cost, limit, ferr := fetchOpenRouterUsage(ctx, key)
+		val, ferr := fetchFn(key)
 		if ferr != nil {
-			// On failure, fall back to a stale cached value if we have one.
-			if cached, age, ok := readCache(data, "openrouter", 0); ok {
-				out["openrouter"] = cached
-				out["cached"] = true
-				out["stale"] = true
-				out["ageSeconds"] = int(age.Seconds())
+			if cached, _, ok := readCache(data, name, 0); ok {
+				out[name] = cached
 			} else {
-				out["openrouter"] = nil
-				out["error"] = ferr.Error()
+				out[name] = nil
 			}
-		} else {
-			val := map[string]any{"cost": cost, "limit": limit}
-			out["openrouter"] = val
-			writeCache(data, "openrouter", val)
-			if serr := c.store.Set(ctx, user, data); serr != nil {
-				log.Printf("usage cache save failed: %v", serr)
-			}
-			// Record the cumulative reading into the daily_usage collection.
-			if _, derr := c.store.RecordDaily(ctx, user, today(), "openrouter", cost); derr != nil {
-				log.Printf("record daily failed: %v", derr)
+			out[name+"Error"] = ferr.Error()
+			return
+		}
+		out[name] = val
+		writeCache(data, name, val)
+		dirty = true
+		if cost, ok := val["cost"].(float64); ok && cost > 0 {
+			if _, derr := c.store.RecordDaily(ctx, user, today(), name, cost); derr != nil {
+				log.Printf("record daily %s failed: %v", name, derr)
 			}
 		}
-	} else {
-		out["openrouter"] = nil
 	}
 
-	// Attach today's spend (last - opening) per provider.
+	pull("deepinfra", func(key string) (map[string]any, error) {
+		cost, requests, tokens, ferr := fetchDeepInfraUsage(ctx, key)
+		if ferr != nil {
+			return nil, ferr
+		}
+		return map[string]any{"cost": cost, "requests": requests, "tokens": tokens}, nil
+	})
+	pull("openrouter", func(key string) (map[string]any, error) {
+		return fetchOpenRouterUsage(ctx, key)
+	})
+	pull("fal", func(key string) (map[string]any, error) {
+		return fetchFalCredits(ctx, key)
+	})
+	pull("runpod", func(key string) (map[string]any, error) {
+		return fetchRunPodCredits(ctx, key)
+	})
+
+	if dirty {
+		if serr := c.store.Set(ctx, user, data); serr != nil {
+			log.Printf("usage cache save failed: %v", serr)
+		}
+	}
+
 	out["today"] = c.todaySpend(ctx, user)
 	writeJSON(w, http.StatusOK, out)
 }
 
-// todayHandler returns each provider's spend so far today.
 func (c config) todayHandler(w http.ResponseWriter, r *http.Request) {
 	user, ok := c.currentUser(r)
 	if !ok {
@@ -384,10 +626,8 @@ func (c config) todayHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"date": today(), "today": c.todaySpend(ctx, user)})
 }
 
-// today returns the current UTC date as YYYY-MM-DD.
 func today() string { return time.Now().UTC().Format("2006-01-02") }
 
-// todaySpend returns each provider's spend so far today (last reading - opening).
 func (c config) todaySpend(ctx context.Context, user string) map[string]float64 {
 	out := map[string]float64{}
 	entries, err := c.store.GetDaily(ctx, user, today())
@@ -412,7 +652,6 @@ func usageCacheTTL() time.Duration {
 	return defaultUsageCacheTTL
 }
 
-// readCache returns data["cache"][provider].value if present and (when ttl>0) fresh.
 func readCache(data map[string]any, provider string, ttl time.Duration) (map[string]any, time.Duration, bool) {
 	cache, ok := data["cache"].(map[string]any)
 	if !ok {
@@ -453,34 +692,156 @@ func writeCache(data map[string]any, provider string, value map[string]any) {
 	}
 }
 
-// fetchOpenRouterUsage calls OpenRouter's key endpoint and returns spend + limit.
-func fetchOpenRouterUsage(ctx context.Context, key string) (cost float64, limit *float64, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://openrouter.ai/api/v1/key", nil)
+// fetchDeepInfraUsage calls DeepInfra's billing usage endpoint (requires 'billing:read' scope).
+func fetchDeepInfraUsage(ctx context.Context, key string) (cost float64, requests int64, tokens int64, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.deepinfra.com/payment/usage?from=current", nil)
 	if err != nil {
-		return 0, nil, err
+		return 0, 0, 0, err
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return 0, nil, err
+		return 0, 0, 0, err
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode == http.StatusForbidden {
+		return 0, 0, 0, fmt.Errorf("deepinfra HTTP 403: API key missing 'billing:read' scope")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return 0, 0, 0, fmt.Errorf("deepinfra HTTP %d", resp.StatusCode)
+	}
+
+	// Parse flexibly across DeepInfra's payment/usage JSON format
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return 0, 0, 0, err
+	}
+	// If total_cost / total_usd is present at top level
+	if v, ok := raw["total"].(float64); ok {
+		cost = v
+	} else if v, ok := raw["total_cost"].(float64); ok {
+		cost = v
+	} else if items, ok := raw["usage"].([]any); ok {
+		for _, it := range items {
+			m, _ := it.(map[string]any)
+			if m == nil {
+				continue
+			}
+			if c, ok := m["cost"].(float64); ok {
+				cost += c
+			}
+			if r, ok := m["requests"].(float64); ok {
+				requests += int64(r)
+			}
+			if t, ok := m["tokens"].(float64); ok {
+				tokens += int64(t)
+			}
+		}
+	}
+	return cost, requests, tokens, nil
+}
+
+// fetchOpenRouterUsage pulls key usage + account credits left from OpenRouter.
+func fetchOpenRouterUsage(ctx context.Context, key string) (map[string]any, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://openrouter.ai/api/v1/credits", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return 0, nil, fmt.Errorf("openrouter http %d", resp.StatusCode)
+		return nil, fmt.Errorf("openrouter HTTP %d", resp.StatusCode)
 	}
 	var out struct {
 		Data struct {
-			Usage float64  `json:"usage"`
-			Limit *float64 `json:"limit"`
+			TotalCredits float64 `json:"total_credits"`
+			TotalUsage   float64 `json:"total_usage"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return 0, nil, err
+		return nil, err
 	}
-	return out.Data.Usage, out.Data.Limit, nil
+	left := out.Data.TotalCredits - out.Data.TotalUsage
+	if left < 0 {
+		left = 0
+	}
+	return map[string]any{
+		"cost":        out.Data.TotalUsage,
+		"creditsLeft": left,
+	}, nil
 }
 
-// nestedString safely reads data[a][b] as a string.
+// fetchFalCredits pulls remaining credit balance from fal.ai (requires BILLING/READONLY key).
+func fetchFalCredits(ctx context.Context, key string) (map[string]any, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.fal.ai/v1/account/billing?expand=credits", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Key "+key)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusForbidden {
+		return nil, fmt.Errorf("fal.ai HTTP 403: key lacks 'billing:usage:read' permission")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("fal.ai HTTP %d", resp.StatusCode)
+	}
+	var out struct {
+		Credits struct {
+			CurrentBalance float64 `json:"current_balance"`
+		} `json:"credits"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	return map[string]any{"creditsLeft": out.Credits.CurrentBalance}, nil
+}
+
+// fetchRunPodCredits pulls remaining clientBalance and currentSpendPerHr from RunPod GraphQL.
+func fetchRunPodCredits(ctx context.Context, key string) (map[string]any, error) {
+	payload := strings.NewReader(`{"query":"query { myself { email clientBalance currentSpendPerHr } }"}`)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.runpod.io/graphql", payload)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("runpod HTTP %d", resp.StatusCode)
+	}
+	var out struct {
+		Data struct {
+			Myself struct {
+				Email             string  `json:"email"`
+				ClientBalance     float64 `json:"clientBalance"`
+				CurrentSpendPerHr float64 `json:"currentSpendPerHr"`
+			} `json:"myself"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"creditsLeft": out.Data.Myself.ClientBalance,
+		"spendPerHr":  out.Data.Myself.CurrentSpendPerHr,
+		"email":       out.Data.Myself.Email,
+	}, nil
+}
+
 func nestedString(data map[string]any, a, b string) string {
 	if data == nil {
 		return ""

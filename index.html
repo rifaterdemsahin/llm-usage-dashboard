@@ -16,7 +16,10 @@
     --accent: #5b8cff;
     --claude: #d97757;
     --gemini: #4285f4;
+    --deepinfra: #8b5cf6;
     --openrouter: #9b6bff;
+    --fal: #ec4899;
+    --runpod: #10b981;
     --good: #3fb950;
     --warn: #d29922;
     --bad: #f85149;
@@ -52,7 +55,7 @@
   .login-card p { color: var(--muted); font-size: 13px; margin: 0 0 22px; }
   .logo {
     width: 46px; height: 46px; border-radius: 12px; margin-bottom: 18px;
-    background: linear-gradient(135deg, var(--accent), var(--openrouter));
+    background: linear-gradient(135deg, var(--accent), var(--deepinfra));
     display: flex; align-items: center; justify-content: center; font-size: 24px;
   }
   label { display: block; font-size: 12px; color: var(--muted); margin: 14px 0 6px; }
@@ -79,6 +82,18 @@
   }
   .btn:hover { filter: brightness(1.08); }
   .btn.secondary { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
+  .btn-ms {
+    width: 100%; padding: 12px 14px; border-radius: 10px;
+    background: #2f2f2f; border: 1px solid #454545; color: #fff;
+    font-size: 14px; font-weight: 600; text-decoration: none;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    transition: background .15s, border-color .15s;
+  }
+  .btn-ms:hover { background: #3b3b3b; border-color: var(--accent); }
+  .btn-ms svg { width: 18px; height: 18px; flex-shrink: 0; }
+  details.pw-fallback { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+  details.pw-fallback summary { font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+  details.pw-fallback summary:hover { color: var(--text); }
   .hint { font-size: 11px; color: var(--muted); margin-top: 14px; line-height: 1.5; }
   .err { color: var(--bad); font-size: 12px; margin-top: 10px; min-height: 14px; }
 
@@ -167,19 +182,33 @@
   <div class="login-card">
     <div class="logo">📊</div>
     <h1>LLM Usage Dashboard</h1>
-    <p>Track your Gemini, Claude &amp; OpenRouter usage in one place.</p>
-    <label for="loginUser">Username</label>
-    <input class="field" id="loginUser" placeholder="you@example.com" autocomplete="username" />
-    <label for="loginPass">Password</label>
-    <div class="pw-wrap">
-      <input class="field" id="loginPass" type="password" placeholder="••••••••" autocomplete="current-password" />
-      <button type="button" class="pw-toggle" id="pwToggle" aria-label="Show password" title="Show password (hold or click)">👁</button>
+    <p>Track your Gemini, Claude &amp; DeepInfra usage in one place.</p>
+    <a class="btn-ms" id="azureLoginBtn" href="/auth/login">
+      <svg viewBox="0 0 21 21" aria-hidden="true">
+        <rect x="1" y="1" width="9" height="9" fill="#f25022"/>
+        <rect x="11" y="1" width="9" height="9" fill="#7fba00"/>
+        <rect x="1" y="11" width="9" height="9" fill="#00a4ef"/>
+        <rect x="11" y="11" width="9" height="9" fill="#ffb900"/>
+      </svg>
+      <span>Sign in with Microsoft (Azure)</span>
+    </a>
+    <div class="hint" id="azureHint" style="margin-top:8px;">
+      Authorized account: <b style="color:var(--text)">info@deliverypilot.net</b>
     </div>
-    <button class="btn" id="loginBtn">Sign in</button>
+    <details class="pw-fallback" id="pwFallback">
+      <summary>Use password fallback instead</summary>
+      <label for="loginUser">Username</label>
+      <input class="field" id="loginUser" placeholder="info@deliverypilot.net" autocomplete="username" />
+      <label for="loginPass">Password</label>
+      <div class="pw-wrap">
+        <input class="field" id="loginPass" type="password" placeholder="••••••••" autocomplete="current-password" />
+        <button type="button" class="pw-toggle" id="pwToggle" aria-label="Show password" title="Show password (hold or click)">👁</button>
+      </div>
+      <button class="btn" id="loginBtn">Sign in</button>
+    </details>
     <div class="err" id="loginErr"></div>
     <div class="hint">
-      Sign in with your dashboard credentials. A secure session cookie keeps you
-      signed in, so you won't be asked again on this browser.
+      A secure HttpOnly session cookie keeps you signed in, so you won't be asked again on this browser.
     </div>
   </div>
 </div>
@@ -198,6 +227,7 @@
       <a class="pill active" href="/">📊 Dashboard</a>
       <a class="pill" href="/checks">🔎 Manual checks</a>
       <a class="pill" href="/compare">⚖️ Compare</a>
+      <a class="pill" href="/consolidate">🧩 Consolidate</a>
       <a class="pill" href="/errors">⚠️ Errors</a>
       <a class="pill" href="/mongo">🗄 Mongo</a>
       <button class="pill" id="openUsageBtn">↗ Open usage pages</button>
@@ -263,19 +293,19 @@
     </p>
 
     <div class="prov-block">
-      <div class="head"><span class="dot" style="background:var(--openrouter)"></span> OpenRouter <small>live (automatic)</small></div>
+      <div class="head"><span class="dot" style="background:var(--gemini)"></span> Gemini (Google) <small>rifaterdemsahin@gmail.com · manual</small></div>
       <small>
-        1. Go to <b>openrouter.ai → Settings → Keys</b> and create an API key (<code>sk-or-...</code>).<br>
-        2. Paste it into Settings → OpenRouter. The backend calls
-        <code>GET /api/v1/key</code> to pull your <b>credits used</b> automatically.<br>
-        3. For requests/tokens, see <b>openrouter.ai/activity</b> and enter them as the manual fallback.
+        1. Sign in as <b>rifaterdemsahin@gmail.com</b> in <b>Google AI Studio</b> or <b>Google Cloud Console → Billing / APIs &amp; Services</b>,
+        and open the Generative Language API metrics.<br>
+        2. Read your <b>cost ($)</b>, <b>request count</b>, and <b>token count</b>.<br>
+        3. Enter them in Settings → Gemini.
       </small>
     </div>
 
     <div class="prov-block">
-      <div class="head"><span class="dot" style="background:var(--claude)"></span> Claude (Anthropic) <small>manual</small></div>
+      <div class="head"><span class="dot" style="background:var(--claude)"></span> Claude (Anthropic) <small>info@pexabo.com · manual</small></div>
       <small>
-        1. Open the <b>Anthropic Console → Usage / Cost</b> (or <b>Billing</b>).<br>
+        1. Sign in as <b>info@pexabo.com</b> in the <b>Anthropic Console → Usage / Cost</b> (or <b>Billing</b>).<br>
         2. Read your <b>cost ($)</b>, <b>requests</b>, and <b>input+output tokens</b> for the period.<br>
         3. Enter them in Settings → Claude. (Anthropic's usage API needs an Admin key and
         can't be called from the browser, so these are entered manually.)
@@ -283,12 +313,12 @@
     </div>
 
     <div class="prov-block">
-      <div class="head"><span class="dot" style="background:var(--gemini)"></span> Gemini (Google) <small>manual</small></div>
+      <div class="head"><span class="dot" style="background:var(--deepinfra)"></span> DeepInfra <small>info@pexabo.com · live capable (needs <code>billing:read</code> scope)</small></div>
       <small>
-        1. In <b>Google AI Studio</b> or <b>Google Cloud Console → Billing / APIs &amp; Services</b>,
-        open the Generative Language API metrics.<br>
-        2. Read your <b>cost ($)</b>, <b>request count</b>, and <b>token count</b>.<br>
-        3. Enter them in Settings → Gemini.
+        1. Sign in as <b>info@pexabo.com</b> at <b><a href="https://deepinfra.com/dash/account" target="_blank" rel="noopener" style="color:var(--accent)">deepinfra.com/dash/account</a> → API Keys</b> and create a key with the <code>billing:read</code> scope.<br>
+        2. Paste it into Settings → DeepInfra. The backend calls
+        <code>GET /payment/usage?from=current</code> to pull spend automatically.<br>
+        3. If your key doesn't have <code>billing:read</code>, enter cost, requests, and tokens manually from <b>deepinfra.com/dash/usage</b>.
       </small>
     </div>
 
@@ -314,25 +344,22 @@
   <div class="modal">
     <h2>Settings</h2>
     <p class="desc">
-      Enter API keys and/or usage numbers per provider. OpenRouter can be fetched live from your browser;
-      Claude &amp; Gemini block direct browser calls (CORS), so enter their numbers manually
-      (or wire a backend proxy later).
+      Enter API keys and/or usage numbers per provider. DeepInfra is fetched live server-side
+      when your key has the <code>billing:read</code> scope; Gemini &amp; Claude require manual entry
+      (see Errors page for details).
     </p>
 
     <div class="prov-block">
-      <div class="head"><span class="dot" style="background:var(--openrouter)"></span> OpenRouter <small>live capable</small></div>
-      <label>API key (starts with <code>sk-or-</code>)</label>
-      <input class="field" id="orKey" placeholder="sk-or-v1-..." />
-      <div class="two" style="margin-top:10px;">
-        <div><label>Requests (manual fallback)</label><input class="field num-in" id="orReq" type="number" min="0" /></div>
-        <div><label>Tokens (manual fallback)</label><input class="field num-in" id="orTok" type="number" min="0" /></div>
+      <div class="head"><span class="dot" style="background:var(--gemini)"></span> Gemini (Google) <small>rifaterdemsahin@gmail.com · manual</small></div>
+      <div class="two">
+        <div><label>Cost ($)</label><input class="field num-in" id="gmCost" type="number" min="0" step="0.01" /></div>
+        <div><label>Requests</label><input class="field num-in" id="gmReq" type="number" min="0" /></div>
       </div>
-      <button class="pill" id="orTest" style="margin-top:10px;">Test live fetch</button>
-      <div class="status" id="orStatus"></div>
+      <label>Tokens</label><input class="field num-in" id="gmTok" type="number" min="0" />
     </div>
 
     <div class="prov-block">
-      <div class="head"><span class="dot" style="background:var(--claude)"></span> Claude (Anthropic) <small>manual</small></div>
+      <div class="head"><span class="dot" style="background:var(--claude)"></span> Claude (Anthropic) <small>info@pexabo.com · manual</small></div>
       <div class="two">
         <div><label>Cost ($)</label><input class="field num-in" id="clCost" type="number" min="0" step="0.01" /></div>
         <div><label>Requests</label><input class="field num-in" id="clReq" type="number" min="0" /></div>
@@ -341,12 +368,16 @@
     </div>
 
     <div class="prov-block">
-      <div class="head"><span class="dot" style="background:var(--gemini)"></span> Gemini (Google) <small>manual</small></div>
-      <div class="two">
-        <div><label>Cost ($)</label><input class="field num-in" id="gmCost" type="number" min="0" step="0.01" /></div>
-        <div><label>Requests</label><input class="field num-in" id="gmReq" type="number" min="0" /></div>
+      <div class="head"><span class="dot" style="background:var(--deepinfra)"></span> DeepInfra <small>info@pexabo.com · live capable / manual fallback</small></div>
+      <label>API key (requires <code>billing:read</code> scope for live usage)</label>
+      <input class="field" id="diKey" placeholder="deepinfra-api-key..." />
+      <div class="two" style="margin-top:10px;">
+        <div><label>Cost ($ manual)</label><input class="field num-in" id="diCost" type="number" min="0" step="0.01" /></div>
+        <div><label>Requests (manual)</label><input class="field num-in" id="diReq" type="number" min="0" /></div>
       </div>
-      <label>Tokens</label><input class="field num-in" id="gmTok" type="number" min="0" />
+      <label>Tokens (manual)</label><input class="field num-in" id="diTok" type="number" min="0" />
+      <button class="pill" id="diTest" style="margin-top:10px;">Test live fetch</button>
+      <div class="status" id="diStatus"></div>
     </div>
 
     <div class="modal-actions">
@@ -368,9 +399,12 @@ const LS = {
 };
 
 const PROVIDERS = {
-  openrouter: { label: 'OpenRouter', color: getCSS('--openrouter') },
-  claude:     { label: 'Claude',     color: getCSS('--claude') },
-  gemini:     { label: 'Gemini',     color: getCSS('--gemini') },
+  gemini:     { label: 'Gemini',     account: 'rifaterdemsahin@gmail.com', color: getCSS('--gemini') },
+  claude:     { label: 'Claude',     account: 'info@pexabo.com',           color: getCSS('--claude') },
+  deepinfra:  { label: 'DeepInfra',  account: 'info@pexabo.com',           color: getCSS('--deepinfra') },
+  openrouter: { label: 'OpenRouter', account: 'openrouter.ai',             color: getCSS('--openrouter') },
+  fal:        { label: 'fal.ai',     account: 'fal.ai',                    color: getCSS('--fal') },
+  runpod:     { label: 'RunPod',     account: 'rifaterdemsahin@gmail.com', color: getCSS('--runpod') },
 };
 
 function getCSS(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
@@ -381,10 +415,13 @@ function money(n){ return '$' + (Number(n) || 0).toFixed(2); }
 /* ---------- Default / empty data shape ---------- */
 function emptyData(){
   return {
-    openrouter: { cost: 0, requests: 0, tokens: 0, live: false, series: zeros() },
-    claude:     { cost: 0, requests: 0, tokens: 0, live: false, series: zeros() },
-    gemini:     { cost: 0, requests: 0, tokens: 0, live: false, series: zeros() },
-    keys: { openrouter: '' },
+    gemini:     { cost: 0, requests: 0, tokens: 0, creditsLeft: null, live: false, series: zeros() },
+    claude:     { cost: 0, requests: 0, tokens: 0, creditsLeft: null, live: false, series: zeros() },
+    deepinfra:  { cost: 0, requests: 0, tokens: 0, creditsLeft: null, live: false, series: zeros() },
+    openrouter: { cost: 0, requests: 0, tokens: 0, creditsLeft: null, live: false, series: zeros() },
+    fal:        { cost: 0, requests: 0, tokens: 0, creditsLeft: null, live: false, series: zeros() },
+    runpod:     { cost: 0, requests: 0, tokens: 0, creditsLeft: null, live: false, series: zeros() },
+    keys: { deepinfra: '', gemini: '', claude: '', openrouter: '', fal: '', runpod: '' },
     today: {},
     updated: null,
   };
@@ -482,9 +519,13 @@ function renderCards(d){
   const todayTotal = Object.values(d.today || {}).reduce((a, b) => a + (Number(b) || 0), 0);
   cards.push(cardHTML('Spent today', money(todayTotal), 'Since first reading today (UTC)', getCSS('--good'), null));
   for (const k of Object.keys(PROVIDERS)){
-    const p = PROVIDERS[k], v = d[k];
+    const p = PROVIDERS[k], v = d[k] || {};
     const badge = v.live ? '<span class="badge live">LIVE</span>' : '<span class="badge manual">MANUAL</span>';
-    cards.push(cardHTML(p.label, money(v.cost), fmt(v.requests) + ' req · ' + fmt(v.tokens) + ' tok', p.color, badge));
+    const hasCredits = typeof v.creditsLeft === 'number';
+    const big = hasCredits && !v.cost ? money(v.creditsLeft) + ' left' : money(v.cost);
+    const creditPart = hasCredits ? ' · ' + money(v.creditsLeft) + ' left' : '';
+    const sub = fmt(v.requests) + ' req · ' + fmt(v.tokens) + ' tok' + creditPart + (p.account ? ' · ' + p.account : '');
+    cards.push(cardHTML(p.label, big, sub, p.color, badge));
   }
   $('cards').innerHTML = cards.join('');
 }
@@ -589,35 +630,36 @@ function renderAll(){
    ========================================================= */
 function openSettings(){
   const d = loadData();
-  $('orKey').value = d.keys.openrouter || '';
-  $('orReq').value = d.openrouter.requests || '';
-  $('orTok').value = d.openrouter.tokens || '';
-  $('clCost').value = d.claude.cost || '';
-  $('clReq').value = d.claude.requests || '';
-  $('clTok').value = d.claude.tokens || '';
   $('gmCost').value = d.gemini.cost || '';
   $('gmReq').value = d.gemini.requests || '';
   $('gmTok').value = d.gemini.tokens || '';
-  $('orStatus').textContent = '';
+  $('clCost').value = d.claude.cost || '';
+  $('clReq').value = d.claude.requests || '';
+  $('clTok').value = d.claude.tokens || '';
+  $('diKey').value = (d.keys && d.keys.deepinfra) || '';
+  $('diCost').value = d.deepinfra.cost || '';
+  $('diReq').value = d.deepinfra.requests || '';
+  $('diTok').value = d.deepinfra.tokens || '';
+  $('diStatus').textContent = '';
   $('modal').style.display = 'flex';
 }
 function closeSettings(){ $('modal').style.display = 'none'; }
 
 function saveSettings(){
   const d = loadData();
-  d.keys.openrouter = $('orKey').value.trim();
+  d.keys = d.keys || {};
+  d.keys.deepinfra = $('diKey').value.trim();
 
-  d.openrouter.requests = num('orReq', d.openrouter.requests);
-  d.openrouter.tokens   = num('orTok', d.openrouter.tokens);
+  d.gemini.cost    = num('gmCost'); d.gemini.requests = num('gmReq'); d.gemini.tokens = num('gmTok');
+  d.claude.cost    = num('clCost'); d.claude.requests = num('clReq'); d.claude.tokens = num('clTok');
+  d.deepinfra.cost = num('diCost', d.deepinfra.cost);
+  d.deepinfra.requests = num('diReq', d.deepinfra.requests);
+  d.deepinfra.tokens   = num('diTok', d.deepinfra.tokens);
+  d.gemini.live = false; d.claude.live = false;
 
-  d.claude.cost     = num('clCost'); d.claude.requests = num('clReq'); d.claude.tokens = num('clTok');
-  d.gemini.cost     = num('gmCost'); d.gemini.requests = num('gmReq'); d.gemini.tokens = num('gmTok');
-  d.claude.live = false; d.gemini.live = false;
-
-  // keep a simple distributed series so charts look meaningful
-  d.claude.series = spread(d.claude.cost);
-  d.gemini.series = spread(d.gemini.cost);
-  d.openrouter.series = spread(d.openrouter.cost);
+  d.gemini.series    = spread(d.gemini.cost);
+  d.claude.series    = spread(d.claude.cost);
+  d.deepinfra.series = spread(d.deepinfra.cost);
 
   d.updated = new Date().toISOString();
   saveData(d);
@@ -638,40 +680,38 @@ function spread(total){
   return w.map(x => +( (x/sum) * total ).toFixed(2));
 }
 
-/* ---------- OpenRouter live fetch ----------
-   Uses the browser-callable key endpoint:
-   GET https://openrouter.ai/api/v1/key  (Authorization: Bearer <key>)
-   Returns { data: { usage, limit, ... } } where usage is total $ spent. */
-async function fetchOpenRouter(key){
-  const res = await fetch('https://openrouter.ai/api/v1/key', {
-    headers: { 'Authorization': 'Bearer ' + key },
-  });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  const json = await res.json();
-  const info = json.data || {};
-  return {
-    cost: Number(info.usage || 0),
-    limit: info.limit,
-  };
-}
-
-async function testOpenRouter(){
-  const key = $('orKey').value.trim();
-  const st = $('orStatus');
-  if (!key){ st.style.color = getCSS('--bad'); st.textContent = 'Enter an OpenRouter key first.'; return; }
-  st.style.color = getCSS('--muted'); st.textContent = 'Fetching…';
+/* ---------- DeepInfra live fetch (server-side) ---------- */
+async function testDeepInfra(){
+  const key = $('diKey').value.trim();
+  const st = $('diStatus');
+  if (key) {
+    const d = loadData();
+    d.keys = d.keys || {};
+    d.keys.deepinfra = key;
+    saveData(d);
+  }
+  st.style.color = getCSS('--muted'); st.textContent = 'Fetching via backend…';
   try {
-    const r = await fetchOpenRouter(key);
-    st.style.color = getCSS('--good');
-    const lim = (r.limit == null) ? 'unlimited' : money(r.limit);
-    st.textContent = `✓ Live usage: ${money(r.cost)} spent (limit: ${lim}).`;
+    const r = await fetch('/api/usage?force=1');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    if (j.deepinfra && typeof j.deepinfra.cost === 'number'){
+      st.style.color = getCSS('--good');
+      st.textContent = `✓ Live usage: ${money(j.deepinfra.cost)} (${fmt(j.deepinfra.requests || 0)} req · ${fmt(j.deepinfra.tokens || 0)} tok).`;
+    } else if (j.deepinfraError){
+      st.style.color = getCSS('--warn');
+      st.textContent = '⚠ ' + j.deepinfraError + ' — enter manual values below.';
+    } else {
+      st.style.color = getCSS('--muted');
+      st.textContent = 'No DeepInfra key configured on server.';
+    }
   } catch (e){
     st.style.color = getCSS('--bad');
-    st.textContent = '✗ ' + e.message + ' — key may be invalid, or browser blocked the request.';
+    st.textContent = '✗ ' + e.message;
   }
 }
 
-// Refresh button: pull live usage server-side (uses credentials stored in Atlas).
+// Refresh button: pull live usage server-side (uses credentials stored in Atlas/secrets).
 async function refresh(){
   const d = loadData();
   const btn = $('refreshBtn'); const old = btn.textContent; btn.textContent = '…';
@@ -680,10 +720,29 @@ async function refresh(){
     if (r.ok){
       const j = await r.json();
       if (j.today) d.today = j.today;
-      if (j.openrouter && typeof j.openrouter.cost === 'number'){
-        d.openrouter.cost = j.openrouter.cost;
+      if (j.deepinfra && typeof j.deepinfra.cost === 'number'){
+        d.deepinfra.cost = j.deepinfra.cost;
+        if (typeof j.deepinfra.requests === 'number' && j.deepinfra.requests > 0) d.deepinfra.requests = j.deepinfra.requests;
+        if (typeof j.deepinfra.tokens === 'number' && j.deepinfra.tokens > 0) d.deepinfra.tokens = j.deepinfra.tokens;
+        d.deepinfra.live = true;
+        d.deepinfra.series = spread(j.deepinfra.cost);
+      }
+      if (j.openrouter){
+        d.openrouter = d.openrouter || { cost: 0, requests: 0, tokens: 0, series: zeros() };
+        if (typeof j.openrouter.cost === 'number') d.openrouter.cost = j.openrouter.cost;
+        if (typeof j.openrouter.creditsLeft === 'number') d.openrouter.creditsLeft = j.openrouter.creditsLeft;
         d.openrouter.live = true;
-        d.openrouter.series = spread(j.openrouter.cost);
+        d.openrouter.series = spread(d.openrouter.cost);
+      }
+      if (j.fal && typeof j.fal.creditsLeft === 'number'){
+        d.fal = d.fal || { cost: 0, requests: 0, tokens: 0, series: zeros() };
+        d.fal.creditsLeft = j.fal.creditsLeft;
+        d.fal.live = true;
+      }
+      if (j.runpod && typeof j.runpod.creditsLeft === 'number'){
+        d.runpod = d.runpod || { cost: 0, requests: 0, tokens: 0, series: zeros() };
+        d.runpod.creditsLeft = j.runpod.creditsLeft;
+        d.runpod.live = true;
       }
       d.updated = new Date().toISOString();
       saveData(d);
@@ -696,9 +755,9 @@ async function refresh(){
 /* ---------- Demo data ---------- */
 function loadDemo(){
   const d = emptyData();
-  d.openrouter = { cost: 42.18, requests: 1280, tokens: 3_540_000, live: false, series: spread(42.18) };
-  d.claude     = { cost: 88.40, requests: 940,  tokens: 5_120_000, live: false, series: spread(88.40) };
-  d.gemini     = { cost: 19.75, requests: 2110, tokens: 6_800_000, live: false, series: spread(19.75) };
+  d.gemini    = { cost: 19.75, requests: 2110, tokens: 6_800_000, live: false, series: spread(19.75) };
+  d.claude    = { cost: 88.40, requests: 940,  tokens: 5_120_000, live: false, series: spread(88.40) };
+  d.deepinfra = { cost: 24.60, requests: 3420, tokens: 9_450_000, live: false, series: spread(24.60) };
   d.updated = new Date().toISOString();
   saveData(d);
   closeSettings();
@@ -729,18 +788,19 @@ $('refreshBtn').addEventListener('click', refresh);
 $('closeSettings').addEventListener('click', closeSettings);
 $('saveSettings').addEventListener('click', saveSettings);
 $('loadDemo').addEventListener('click', loadDemo);
-$('orTest').addEventListener('click', testOpenRouter);
+$('diTest').addEventListener('click', testDeepInfra);
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeSettings(); });
 
 // Open each provider's usage page in a new window/tab
 const USAGE_PAGES = [
-  'https://claude.ai/new#settings/usage',
+  'https://aistudio.google.com/usage',
+  'https://console.anthropic.com/settings/usage',
+  'https://deepinfra.com/dash/account',
   'https://openrouter.ai/settings/credits',
-  'https://gemini.google.com/usage',
+  'https://fal.ai/dashboard/billing',
+  'https://www.runpod.io/console/user/billing',
 ];
 function openUsagePages(){
-  // No features string -> opens as tabs (Chrome allows multiple from one gesture;
-  // a features arg makes them popups and the 2nd/3rd get blocked).
   USAGE_PAGES.forEach(url => window.open(url, '_blank'));
 }
 $('openUsageBtn').addEventListener('click', openUsagePages);
@@ -754,6 +814,24 @@ $('guideModal').addEventListener('click', e => { if (e.target.id === 'guideModal
 
 // Auto-login if the session cookie is still valid (server checks it)
 (async function init(){
+  const params = new URLSearchParams(window.location.search);
+  const authErr = params.get('auth_error');
+  if (authErr) {
+    $('loginErr').textContent = authErr;
+    window.history.replaceState({}, '', '/');
+  }
+  try {
+    const cfgRes = await fetch('/api/config');
+    if (cfgRes.ok) {
+      const cfg = await cfgRes.json();
+      if (!cfg.azureEnabled) $('azureLoginBtn').style.display = 'none';
+      if (cfg.allowedUser) {
+        $('azureHint').innerHTML = 'Authorized account: <b style="color:var(--text)">' + cfg.allowedUser + '</b>';
+        $('loginUser').placeholder = cfg.allowedUser;
+      }
+      if (!cfg.passwordEnabled) $('pwFallback').style.display = 'none';
+    }
+  } catch {}
   try {
     const res = await fetch('/api/me');
     if (res.ok) { const j = await res.json(); showApp(j.user); }

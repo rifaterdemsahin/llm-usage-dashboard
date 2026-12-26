@@ -1,7 +1,7 @@
 # LLM Usage Dashboard
 
-Track your **Gemini**, **Claude**, and **OpenRouter** usage in one visual dashboard.
-Log in once and your spend, requests, and token charts are right there.
+Track your **Gemini**, **Claude**, and **DeepInfra** usage in one visual dashboard.
+Log in with **Microsoft Entra ID (Azure)** as `info@deliverypilot.net` and your spend, requests, and token charts are right there.
 
 🌐 **Live (Fly.io):** https://llm-usage-dashboard.fly.dev/
 
@@ -12,21 +12,52 @@ Log in once and your spend, requests, and token charts are right there.
 ## 🔗 Links
 
 - **Live app:** https://llm-usage-dashboard.fly.dev/
+- **Manual checks (all 6 providers):** https://llm-usage-dashboard.fly.dev/checks
+- **Consolidate estimator (maxed-out 3 × £20 + harness → DeepSeek/DeepInfra):** https://llm-usage-dashboard.fly.dev/consolidate
+- **Errors &amp; scopes:** https://llm-usage-dashboard.fly.dev/errors
+- **MongoDB config:** https://llm-usage-dashboard.fly.dev/mongo
 - **Health check:** https://llm-usage-dashboard.fly.dev/healthz
 - **Fly.io dashboard:** https://fly.io/apps/llm-usage-dashboard/monitoring
-- **OpenRouter keys:** https://openrouter.ai/settings/keys · **activity:** https://openrouter.ai/activity
-- **Anthropic Console (Claude usage):** https://console.anthropic.com/settings/usage
-- **Google AI Studio (Gemini):** https://aistudio.google.com/
+- **GitHub repo:** https://github.com/rifaterdemsahin/llm-usage-dashboard
+
+### Provider Accounts &amp; Usage Links
+
+| Provider | Account | Usage / Billing Link | Status |
+|----------|---------|----------------------|--------|
+| **Gemini (Google)** | `rifaterdemsahin@gmail.com` | https://aistudio.google.com/usage · https://console.cloud.google.com/billing | Manual / GCP Billing |
+| **Claude (Anthropic)** | `info@pexabo.com` | https://console.anthropic.com/settings/usage · https://console.anthropic.com/settings/cost | Manual / Admin key |
+| **DeepInfra** | `info@pexabo.com` | https://deepinfra.com/dash/account · https://deepinfra.com/dash/usage · https://deepinfra.com/dash/api_keys | Live with `billing:read` scope |
+| **OpenRouter** | `openrouter.ai` | https://openrouter.ai/settings/credits · https://openrouter.ai/activity · https://openrouter.ai/settings/keys | Live (`/api/v1/credits`) |
+| **fal.ai** | `fal.ai` | https://fal.ai/dashboard/billing · https://fal.ai/dashboard/keys | Live with `BILLING`/`READONLY` key |
+| **RunPod** | `rifaterdemsahin@gmail.com` | https://www.runpod.io/console/user/billing · https://www.runpod.io/console/user/settings | Live (`clientBalance` GraphQL) |
+
+### Additional AI, Automation &amp; Infrastructure Systems
+
+| System | Role / Notes | Link |
+|--------|--------------|------|
+| **Muse** | AI tool / workspace in active use | Check billing in Muse account |
+| **Nod** | AI tool / assistant in active use | Check billing in Nod account |
+| **n8n** | Workflow automation invoking LLM/AI nodes | Self-hosted / cloud instance |
+| **Hetzner** | Cloud server hosting &amp; infrastructure billing | https://console.hetzner.cloud/ |
+| **Hermes** | Agent runtime consuming LLM APIs | Check Hermes host/logs |
+| **LLM Gateway** | Central LLM routing &amp; proxy | https://gateway.rifaterdemsahin.com |
+
+### Automation Scripts &amp; Skill
+
+- **Reusable skill (get latest version + check all credits + deploy):** [skills/llm-usage-check/SKILL.md](skills/llm-usage-check/SKILL.md)
+- **Live usage &amp; credits checker:** `python3 scripts/check_usage.py --from-keyvault` ([scripts/check_usage.py](scripts/check_usage.py))
+- **Browser console checker (Vercel `agent-browser` or Chrome):** `./scripts/browser_check.sh` ([scripts/browser_check.sh](scripts/browser_check.sh))
+- **Email scanner (discover other AI subscriptions):** `python3 scripts/scan_email_ai_systems.py --gmail-oauth --from-keyvault` ([scripts/scan_email_ai_systems.py](scripts/scan_email_ai_systems.py))
 
 ---
 
 ## What it does
 
-- 🔐 **Login** with a single account; a signed **HttpOnly cookie** keeps you signed in (no re-login on the same browser).
+- 🔐 **Azure Entra ID SSO** restricted to `info@deliverypilot.net` (with optional password fallback); a signed **HttpOnly cookie** keeps you signed in.
 - 📊 **Visual dashboard** — summary cards, 14-day spend line chart, cost-share doughnut, and token bar chart (Chart.js).
 - ☁️ **Credentials stored in MongoDB Atlas** — your provider API keys and usage numbers persist server-side per user.
-- 🔄 **Live usage pull** — OpenRouter usage is fetched **server-side** (no browser CORS limits) using the key saved in Atlas.
-- ✍️ **Manual entry** for Claude & Gemini (their APIs require admin/cloud credentials and block direct browser calls).
+- 🔄 **Live usage pull** — DeepInfra usage is fetched **server-side** using a key with the `billing:read` scope.
+- ✍️ **Manual entry** for Gemini &amp; Claude (and DeepInfra if the key lacks `billing:read`).
 
 ## Architecture
 

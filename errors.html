@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Why Claude &amp; Gemini won't pull · LLM Usage Dashboard</title>
+<title>Why Usage Won't Auto-Pull · LLM Usage Dashboard</title>
 <style>
   :root {
     --bg: #0b0f17; --panel: #141a26; --panel-2: #1b2230; --border: #263043;
     --text: #e6ebf2; --muted: #8a97ad; --accent: #5b8cff;
-    --claude: #d97757; --gemini: #4285f4; --openrouter: #9b6bff;
+    --claude: #d97757; --gemini: #4285f4; --deepinfra: #8b5cf6;
     --good: #3fb950; --warn: #d29922; --bad: #f85149; --radius: 14px;
   }
   * { box-sizing: border-box; }
@@ -58,7 +58,7 @@
     <div class="brand">
       <div class="logo">⚠️</div>
       <div>
-        <h1>Why Claude &amp; Gemini don't auto-pull</h1>
+        <h1>Why providers don't auto-pull</h1>
         <small>The real errors, and what's needed to see usage</small>
       </div>
     </div>
@@ -66,17 +66,16 @@
       <a class="pill" href="/">📊 Dashboard</a>
       <a class="pill" href="/checks">🔎 Manual checks</a>
       <a class="pill" href="/compare">⚖️ Compare</a>
+      <a class="pill" href="/consolidate">🧩 Consolidate</a>
       <a class="pill active" href="/errors">⚠️ Errors</a>
       <a class="pill" href="/mongo">🗄 Mongo</a>
     </nav>
   </header>
 
   <p class="lead">
-    <b>OpenRouter works</b> because it exposes a key-scoped usage endpoint
-    (<code>GET /api/v1/key</code>) that returns spend with the same key used to call models.
-    <b>Claude and Gemini don't.</b> The API keys we hold can <i>call the models</i> but cannot
-    <i>read usage</i> — that data sits behind different credentials. And critically, the
-    <b>chat subscriptions</b> (Claude Pro, Gemini Advanced) expose <b>no usage API at all</b>.
+    Your active providers are <b>Gemini</b>, <b>Claude</b>, and <b>DeepInfra</b>.
+    The API keys stored in Key Vault can <i>call the models</i>, but reading usage/billing
+    requires extra scopes or separate cloud/admin credentials.
   </p>
 
   <!-- CLAUDE -->
@@ -149,15 +148,44 @@ GET /v1beta/models?key=…                <span class="ok">→ HTTP 200</span>
     </div>
   </div>
 
-  <!-- OPENROUTER (contrast) -->
+  <!-- DEEPINFRA -->
   <div class="card">
-    <div class="accent-bar" style="background:var(--openrouter)"></div>
-    <div class="head"><span class="dot" style="background:var(--openrouter)"></span> OpenRouter <span class="tag ok">LIVE</span></div>
-    <p class="note">For contrast — this is why OpenRouter just works:</p>
-    <pre><span class="cm"># Same key that calls models also reports spend</span>
-GET /api/v1/key  (Bearer sk-or-…)       <span class="ok">→ HTTP 200</span>
-<span class="ok">{"data":{"usage":52.18,"limit":null}}</span></pre>
-    <p class="note" style="margin-top:10px">One key, usage included, callable server-side. That's the bar the other two don't meet.</p>
+    <div class="accent-bar" style="background:var(--deepinfra)"></div>
+    <div class="head"><span class="dot" style="background:var(--deepinfra)"></span> DeepInfra <span class="tag no">MISSING SCOPE</span></div>
+    <p class="note">DeepInfra exposes billing endpoints, but the current Key Vault keys lack the <code>billing:read</code> scope.</p>
+    <h4>What actually happens</h4>
+    <pre><span class="cm"># Billing usage endpoint with current deepinfra-api-key / deepinfra-api-token</span>
+GET https://api.deepinfra.com/payment/usage?from=current
+<span class="err">→ HTTP 403
+{"detail":{"error":"this API key does not have the 'billing:read' scope"}}</span></pre>
+    <h4>What needs to happen to see it live</h4>
+    <ul>
+      <li>In <b>DeepInfra Dashboard → API Keys</b>, create a key with the <code>billing:read</code> scope.</li>
+      <li>Save it as <code>DEEPINFRA_API_KEY</code> in Fly secrets (or paste it in Settings → DeepInfra).</li>
+      <li>Once present, the dashboard automatically pulls live spend from <code>/payment/usage?from=current</code>.</li>
+    </ul>
+  </div>
+
+  <!-- FAL.AI -->
+  <div class="card">
+    <div class="accent-bar" style="background:#ec4899"></div>
+    <div class="head"><span class="dot" style="background:#ec4899"></span> fal.ai <span class="tag no">KEY / SCOPE</span></div>
+    <p class="note">Current Key Vault keys return <code>401 Invalid API key</code> or <code>403 This API key is not permitted to perform this action</code>.</p>
+    <h4>What needs to happen to see credits live</h4>
+    <ul>
+      <li>In <a href="https://fal.ai/dashboard/keys" target="_blank" rel="noopener" style="color:var(--accent)">fal.ai Dashboard → Keys</a>, create a key using the <b>BILLING</b> or <b>READONLY</b> preset (requires <code>billing:usage:read</code>).</li>
+      <li>Save it as <code>FAL_API_KEY</code> in Fly secrets. The backend calls <code>GET https://api.fal.ai/v1/account/billing?expand=credits</code>.</li>
+    </ul>
+  </div>
+
+  <!-- RUNPOD (contrast) -->
+  <div class="card">
+    <div class="accent-bar" style="background:#10b981"></div>
+    <div class="head"><span class="dot" style="background:#10b981"></span> RunPod <span class="tag ok">LIVE</span></div>
+    <p class="note">Account: <b>rifaterdemsahin@gmail.com</b> — works live out of the box with <code>runpod-api-key</code>:</p>
+    <pre><span class="cm"># GraphQL myself query</span>
+POST https://api.runpod.io/graphql       <span class="ok">→ HTTP 200</span>
+<span class="ok">{"clientBalance": 4.47, "currentSpendPerHr": 0}</span></pre>
   </div>
 
   <footer>

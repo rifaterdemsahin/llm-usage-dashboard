@@ -71,6 +71,7 @@
       <a class="pill" href="/">📊 Dashboard</a>
       <a class="pill" href="/checks">🔎 Manual checks</a>
       <a class="pill" href="/compare">⚖️ Compare</a>
+      <a class="pill" href="/consolidate">🧩 Consolidate</a>
       <a class="pill" href="/errors">⚠️ Errors</a>
       <a class="pill active" href="/mongo">🗄 Mongo</a>
     </nav>
@@ -134,18 +135,18 @@
       collection. The settings blob is stored as a JSON string to avoid BSON key restrictions; usage results are cached under <code>cache</code>.</p>
     <pre><span class="cm">// db: llmdash · collection: settings</span>
 {
-  "_id": "info@pexabo.com",          <span class="cm">// the login username</span>
+  "_id": "info@deliverypilot.net",   <span class="cm">// the Azure Entra ID login email</span>
   "data": "{ ...JSON... }",          <span class="cm">// keys + per-provider numbers + cache</span>
   "updated": ISODate("…")
 }
 
 <span class="cm">// decoded "data":</span>
 {
-  "keys": { "openrouter": "sk-or-…", "claude": "sk-ant-…", "gemini": "AQ.…" },
-  "openrouter": { "cost": 52.18, "live": true, "series": [ … ] },
-  "claude":     { "cost": 0, "requests": 0, "tokens": 0 },
-  "gemini":     { "cost": 0, "requests": 0, "tokens": 0 },
-  "cache":      { "openrouter": { "value": {"cost":52.18}, "fetchedAt": "…" } }
+  "keys": { "gemini": "AQ.…", "claude": "sk-ant-…", "deepinfra": "…" },
+  "gemini":    { "cost": 0, "requests": 0, "tokens": 0 },
+  "claude":    { "cost": 0, "requests": 0, "tokens": 0 },
+  "deepinfra": { "cost": 0, "requests": 0, "tokens": 0, "live": false },
+  "cache":     { "deepinfra": { "value": {"cost":0}, "fetchedAt": "…" } }
 }</pre>
 
     <h2 style="margin-top:22px">daily_usage collection</h2>
@@ -153,12 +154,12 @@
       <code>opening</code>; every later pull updates <code>last</code>. <b>Spent today = last − opening</b>.</p>
     <pre><span class="cm">// db: llmdash · collection: daily_usage</span>
 {
-  "_id": "info@pexabo.com|2026-06-22|openrouter",
-  "user": "info@pexabo.com",
-  "date": "2026-06-22",
-  "provider": "openrouter",
-  "opening": 53.04,                  <span class="cm">// cumulative at first reading today</span>
-  "last": 53.04,                     <span class="cm">// latest cumulative reading</span>
+  "_id": "info@deliverypilot.net|2026-12-21|deepinfra",
+  "user": "info@deliverypilot.net",
+  "date": "2026-12-21",
+  "provider": "deepinfra",
+  "opening": 12.40,                  <span class="cm">// cumulative at first reading today</span>
+  "last": 12.95,                     <span class="cm">// latest cumulative reading</span>
   "updated": ISODate("…")
 }</pre>
   </div>
