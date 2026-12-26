@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gemini vs DeepInfra · LLM Usage Dashboard</title>
+<style>
+  :root {
+    --bg: #0b0f17; --panel: #141a26; --panel-2: #1b2230; --border: #263043;
+    --text: #e6ebf2; --muted: #8a97ad; --accent: #5b8cff;
+    --gemini: #4285f4; --deepseek: #6366f1; --deepinfra: #8b5cf6;
+    --good: #3fb950; --warn: #d29922; --bad: #f85149; --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: radial-gradient(1200px 800px at 80% -10%, #1a2238 0%, var(--bg) 55%);
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 22px 22px 60px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 14px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px;
+          background: linear-gradient(135deg, var(--gemini), var(--deepinfra)); }
+  .brand h1 { font-size: 18px; margin: 0; }
+  .brand small { color: var(--muted); font-size: 12px; }
+  .pill { padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; text-decoration: none;
+          background: var(--panel); border: 1px solid var(--border); color: var(--text); display: inline-block; cursor: pointer; }
+  .pill:hover { border-color: var(--accent); }
+  .pill.active { border-color: var(--accent); color: var(--accent); }
+  .menu { display: flex; gap: 8px; flex-wrap: wrap; }
+  .lead { color: var(--muted); font-size: 13.5px; margin: 4px 0 22px; max-width: 960px; line-height: 1.65; }
+  .lead b { color: var(--text); }
+  .lead code, .hint code, details.method code { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #e6edf3; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; position: relative; overflow: hidden; }
+  .card .accent-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; }
+  .card .name { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; text-transform: uppercase; letter-spacing: .04em; }
+  .card .big { font-size: 29px; font-weight: 750; margin: 9px 0 3px; letter-spacing: -.02em; }
+  .card .sub { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .card.good .big { color: var(--good); }
+  .card.bad .big { color: var(--bad); }
+  .card.warn .big { color: var(--warn); }
+
+  .layout { display: grid; grid-template-columns: 1fr 1.25fr; gap: 16px; margin-bottom: 18px; align-items: start; }
+  @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+  .panel h2 { font-size: 14px; margin: 0 0 4px; font-weight: 700; }
+  .panel .panel-desc { color: var(--muted); font-size: 12px; line-height: 1.55; margin: 0 0 16px; }
+  .section-title { display: flex; align-items: center; gap: 10px; margin: 28px 0 12px; }
+  .section-title h2 { font-size: 16px; margin: 0; }
+  .section-title .step { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+          font-size: 12px; font-weight: 700; background: rgba(91,140,255,.16); color: var(--accent); }
+  .section-title small { color: var(--muted); font-size: 12px; margin-left: auto; }
+
+  .field { width: 100%; padding: 9px 10px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--border);
+           color: var(--text); font-size: 13px; outline: none; font-family: inherit; }
+  .field:focus { border-color: var(--accent); }
+  .field.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .field:disabled { opacity: .45; cursor: not-allowed; }
+  label.field-label { display: block; font-size: 11px; color: var(--muted); margin: 0 0 6px; }
+  .money-input { position: relative; }
+  .money-input span { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 12px; }
+  .money-input input { padding-left: 23px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid3 { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 12px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 760px) { .grid4 { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 560px) { .grid2, .grid3, .grid4 { grid-template-columns: 1fr; } }
+  .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
+  .field-block { margin-bottom: 14px; }
+
+  .preset-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+  .preset-btn { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); border-radius: 10px;
+                padding: 8px 12px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; line-height: 1.35; font-family: inherit; }
+  .preset-btn small { display: block; color: var(--muted); font-weight: 400; font-size: 10.5px; margin-top: 2px; }
+  .preset-btn:hover { border-color: var(--accent); }
+  .preset-btn.active { border-color: var(--accent); background: rgba(91,140,255,.12); }
+  .preset-btn.active small { color: var(--text); }
+
+  .plan-box { margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2); padding: 14px; }
+  .plan-box h3 { margin: 0 0 6px; font-size: 13px; }
+  .plan-box ul { margin: 8px 0 0; padding-left: 18px; }
+  .plan-box li { color: var(--muted); font-size: 12px; line-height: 1.6; margin-bottom: 4px; }
+  .plan-box li b { color: var(--text); }
+
+  .harness-box { margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2); padding: 14px; }
+  .harness-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .harness-head h3 { margin: 0 0 4px; font-size: 13px; }
+  .harness-head .hint { margin: 0; max-width: 540px; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .switch input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+  .harness-out { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .harness-out b { color: var(--text); }
+  .reset-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+
+  .split-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 820px) { .split-bars { grid-template-columns: 1fr; } }
+  .bar-group h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 12px; }
+  .bar-row { margin-bottom: 10px; }
+  .bar-row .bar-top { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; margin-bottom: 4px; }
+  .bar-row .bar-top span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bar-track { height: 8px; border-radius: 20px; background: var(--panel-2); overflow: hidden; border: 1px solid var(--border); }
+  .bar-fill { height: 100%; border-radius: 20px; min-width: 2px; transition: width .2s ease; }
+  .bar-row.total { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .bar-row.total .bar-top { font-weight: 700; font-size: 13px; }
+  .bar-row.total .bar-top span:last-child { color: var(--text); }
+  .bar-group .tiny { color: var(--muted); font-size: 11px; margin-top: 10px; line-height: 1.5; }
+
+  .result-callout { border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 0 10px 10px 0;
+                    padding: 14px 16px; margin: 0 0 18px; font-size: 13px; line-height: 1.65; color: var(--muted); }
+  .result-callout b { color: var(--text); }
+  .result-callout.bad { border-left-color: var(--bad); }
+  .result-callout.good { border-left-color: var(--good); }
+
+  .table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 760px; }
+  th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: top; line-height: 1.45; }
+  thead th { background: var(--panel-2); color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr.selected td { background: rgba(99,102,241,.1); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .good { color: var(--good); } .bad { color: var(--bad); } .warn { color: var(--warn); } .muted { color: var(--muted); }
+  .badge { display: inline-block; font-size: 10px; padding: 2px 7px; border-radius: 20px; font-weight: 700; background: rgba(91,140,255,.16); color: var(--accent); margin-left: 6px; vertical-align: 1px; }
+  .badge.good { background: rgba(63,185,80,.15); color: var(--good); }
+  .badge.gemini { background: rgba(66,133,244,.18); color: #8ab4f8; }
+  .badge.deep { background: rgba(99,102,241,.18); color: #a5b4fc; }
+
+  .swe-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+  @media (max-width: 820px) { .swe-grid { grid-template-columns: 1fr; } }
+  .swe-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+  .swe-card h3 { margin: 0 0 4px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .swe-card .sub { color: var(--muted); font-size: 12px; line-height: 1.5; margin-bottom: 14px; }
+  .swe-metric { margin-bottom: 14px; }
+  .swe-metric:last-child { margin-bottom: 0; }
+  .swe-metric .metric-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; margin-bottom: 6px; }
+  .swe-metric .metric-name { font-size: 12.5px; font-weight: 700; }
+  .swe-metric .metric-desc { display: block; color: var(--muted); font-size: 10.5px; font-weight: 400; margin-top: 1px; }
+  .swe-metric .metric-values { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .swe-val { font-size: 11px; color: var(--muted); margin-bottom: 3px; display: flex; justify-content: space-between; gap: 6px; }
+  .swe-val b { color: var(--text); font-size: 12px; }
+  .swe-val.gem b { color: #8ab4f8; }
+  .swe-val.deep b { color: #a5b4fc; }
+  .swe-track { height: 7px; border-radius: 20px; background: var(--panel-2); border: 1px solid var(--border); overflow: hidden; }
+  .swe-fill { height: 100%; border-radius: 20px; }
+  .swe-fill.gem { background: var(--gemini); }
+  .swe-fill.deep { background: var(--deepseek); }
+  .swe-missing { font-size: 11px; color: var(--muted); padding: 3px 0; }
+  .winner { color: var(--good); font-weight: 700; }
+
+  .pc { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+  .pc h3 { margin: 0 0 10px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .pc ul { margin: 0; padding-left: 18px; }
+  .pc li { color: var(--muted); font-size: 13px; line-height: 1.65; margin-bottom: 6px; }
+  .pc li b { color: var(--text); }
+  .pc.gemini { border-top: 2px solid var(--gemini); }
+  .pc.deep { border-top: 2px solid var(--deepseek); }
+
+  .callout { border-left: 3px solid var(--warn); background: var(--panel); border-radius: 0 10px 10px 0; padding: 14px 16px;
+             font-size: 13px; color: var(--muted); line-height: 1.65; margin-bottom: 18px; }
+  .callout b { color: var(--text); }
+  .callout.info { border-left-color: var(--accent); }
+  .callout.good { border-left-color: var(--good); }
+
+  details.method { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 18px; }
+  details.method summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--text); }
+  details.method .method-body { margin-top: 14px; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+  details.method ul { margin: 8px 0 0; padding-left: 18px; }
+  details.method li { margin-bottom: 5px; }
+  details.method a, footer a { color: var(--accent); text-decoration: none; }
+  details.method a:hover, footer a:hover { text-decoration: underline; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 24px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">⚔️</div>
+      <div>
+        <h1>Gemini vs DeepInfra</h1>
+        <small>Flat $60 / $100 Gemini package vs pay-as-you-go DeepSeek on DeepInfra · SWE scores included</small>
+      </div>
+    </div>
+    <nav class="menu">
+      <a class="pill" href="/">📊 Dashboard</a>
+      <a class="pill" href="/checks">🔎 Manual checks</a>
+      <a class="pill" href="/compare">⚖️ Compare</a>
+      <a class="pill" href="/consolidate">🧩 Consolidate</a>
+      <a class="pill active" href="/gemini-vs-deepinfra">⚔️ Gemini vs DeepInfra</a>
+      <a class="pill" href="/errors">⚠️ Errors</a>
+      <a class="pill" href="/mongo">🗄 Mongo</a>
+    </nav>
+  </header>
+
+  <p class="lead">
+    A <b>Gemini package</b> is a flat monthly subscription with usage caps and app access; <b>DeepInfra</b> is pay-per-token
+    API access to DeepSeek (plus image, audio and video models). This page prices the same workload both ways, shows the
+    break-even volume, and puts the <b>SWE scores</b> side by side so you can weigh capability against cost.
+    <br><b>Note:</b> the $60 option is editable — Google AI Ultra is region-priced (US 5x is $99.99/mo, UK 5x is £79.99/mo;
+    Pro is $19.99 / £18.99). Use your actual quote in the price field.
+  </p>
+
+  <div class="cards">
+    <div class="card">
+      <div class="accent-bar" style="background:var(--gemini)"></div>
+      <div class="name"><span class="dot" style="background:var(--gemini)"></span>Gemini package</div>
+      <div class="big" id="sumGemini">$100.00</div>
+      <div class="sub" id="sumGeminiSub">£79.00/mo · Gemini 4 Carbon</div>
+    </div>
+    <div class="card">
+      <div class="accent-bar" style="background:var(--deepseek)"></div>
+      <div class="name"><span class="dot" style="background:var(--deepseek)"></span>DeepInfra at this workload</div>
+      <div class="big" id="sumDeep">$43.59</div>
+      <div class="sub" id="sumDeepSub">£34.44/mo · DeepSeek V4.1 Flash</div>
+    </div>
+    <div class="card good" id="sumDiffCard">
+      <div class="accent-bar" style="background:var(--good)"></div>
+      <div class="name">Difference</div>
+      <div class="big" id="sumDiff">Save $56.41</div>
+      <div class="sub" id="sumDiffSub">per month · 56.4% lower · DeepInfra is cheaper at this volume</div>
+    </div>
+    <div class="card">
+      <div class="accent-bar" style="background:var(--accent)"></div>
+      <div class="name">Break-even / budget power</div>
+      <div class="big" id="sumBreak">2.29×</div>
+      <div class="sub" id="sumBreakSub">$100 buys 2.29× this workload on DeepInfra (~1.18B tokens/mo)</div>
+    </div>
+  </div>
+
+  <div class="layout">
+    <div class="panel">
+      <h2>1 · Gemini package</h2>
+      <p class="panel-desc">Pick the monthly package price and the Gemini model you would actually use. Consumer plans are flat-rate chat/app subscriptions, not API credits.</p>
+
+      <div class="preset-row">
+        <button type="button" class="preset-btn" data-price="60">$60 / mo<small>modelled lower / promo tier</small></button>
+        <button type="button" class="preset-btn" data-price="100">$100 / mo<small>Google AI Ultra 5x ≈ $99.99</small></button>
+      </div>
+
+      <div class="field-block">
+        <label class="field-label" for="geminiPrice">Gemini package price (USD/month)</label>
+        <div class="money-input"><span>$</span><input class="field num" id="geminiPrice" type="number" min="0" max="1000" step="1" value="100" /></div>
+      </div>
+
+      <div class="field-block">
+        <label class="field-label" for="geminiModel">Gemini model included / modelled</label>
+        <select class="field" id="geminiModel">
+          <option value="carbon">Gemini 4 Carbon — Google AI Ultra</option>
+          <option value="neon">Gemini 4 Neon — Google AI Pro / Ultra</option>
+          <option value="g31pro">Gemini 3.1 Pro — older baseline</option>
+        </select>
+      </div>
+
+      <div class="plan-box">
+        <h3>What the Gemini package includes</h3>
+        <ul>
+          <li><b>Gemini app</b> + Gemini in Gmail, Docs, Sheets, Drive and Slides</li>
+          <li><b>20 TB / 30 TB storage</b> (Ultra 5x / 20x), YouTube Premium family, Antigravity limits</li>
+          <li><b>Usage caps, not token billing:</b> Ultra 5x or 20x the AI Pro limits; limits are compute-based over 5-hour and weekly windows</li>
+          <li><b>No API access:</b> the consumer subscription does not give you a Gemini API key — API usage is billed separately</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>2 · DeepInfra workload</h2>
+      <p class="panel-desc">Enter the monthly token volume you would send through the API. Cached input is billed at the cached rate; harness runs add automation traffic on top of direct text.</p>
+
+      <div class="preset-row">
+        <button type="button" class="preset-btn" data-profile="typical">Typical<small>60M in · 10M out</small></button>
+        <button type="button" class="preset-btn" data-profile="heavy">Heavy / maxed<small>300M in · 60M out</small></button>
+        <button type="button" class="preset-btn" data-profile="extreme">Extreme<small>600M in · 120M out</small></button>
+      </div>
+
+      <div class="grid2">
+        <div class="field-block">
+          <label class="field-label" for="deepModel">DeepInfra model</label>
+          <select class="field" id="deepModel">
+            <option value="v41flash">DeepSeek V4.1 Flash 1214 — $0.098 / $0.294</option>
+            <option value="v4flash">DeepSeek V4 Flash — $0.09 / $0.18</option>
+            <option value="v4pro">DeepSeek V4 Pro 0813 — $1.30 / $2.60</option>
+            <option value="v32">DeepSeek V3.2 — $0.26 / $0.38</option>
+          </select>
+        </div>
+        <div class="field-block">
+          <label class="field-label" for="fx">FX rate (GBP per USD)</label>
+          <input class="field num" id="fx" type="number" min="0.1" max="2" step="0.01" value="0.79" />
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="field-block">
+          <label class="field-label" for="inM">Direct input tokens (millions / month)</label>
+          <input class="field num" id="inM" type="number" min="0" max="100000" step="1" value="300" />
+        </div>
+        <div class="field-block">
+          <label class="field-label" for="outM">Direct output tokens (millions / month)</label>
+          <input class="field num" id="outM" type="number" min="0" max="100000" step="1" value="60" />
+        </div>
+      </div>
+
+      <div class="field-block">
+        <label class="field-label" for="cachePct">Cached input hit rate (%)</label>
+        <input class="field num" id="cachePct" type="number" min="0" max="100" step="1" value="50" />
+      </div>
+
+      <div class="harness-box">
+        <div class="harness-head">
+          <div>
+            <h3>Harness / automation workload</h3>
+            <p class="hint">Commit/push/update runs, cron jobs, agent loops. Each run sends prompt + tool context and receives output.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="harnessOn" checked /> Include harness</label>
+        </div>
+        <div class="grid4">
+          <div>
+            <label class="field-label" for="runsPerDay">Runs / day</label>
+            <input class="field num" id="runsPerDay" type="number" min="0" max="10000" step="1" value="40" />
+          </div>
+          <div>
+            <label class="field-label" for="daysPerMonth">Days / month</label>
+            <input class="field num" id="daysPerMonth" type="number" min="0" max="31" step="1" value="30" />
+          </div>
+          <div>
+            <label class="field-label" for="harnessInK">Input k / run</label>
+            <input class="field num" id="harnessInK" type="number" min="0" max="10000" step="1" value="120" />
+          </div>
+          <div>
+            <label class="field-label" for="harnessOutK">Output k / run</label>
+            <input class="field num" id="harnessOutK" type="number" min="0" max="10000" step="1" value="10" />
+          </div>
+        </div>
+        <div class="harness-out">
+          <span id="harnessTokens">144M in + 12M out / mo</span>
+          <span id="harnessShare">30.2% of text tokens</span>
+        </div>
+      </div>
+
+      <div class="reset-row">
+        <span class="hint" id="resultStamp">Live calculation</span>
+        <button type="button" class="pill" id="resetBtn">↺ Reset defaults</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="result-callout" id="resultCallout">Calculating…</div>
+
+  <div class="panel" style="margin-bottom:18px;">
+    <h2>Monthly cost breakdown</h2>
+    <p class="panel-desc">Flat package vs pay-per-token DeepInfra at the inputs above. DeepInfra cost includes direct text and harness traffic; cached input is split out at its cached rate.</p>
+    <div class="split-bars">
+      <div class="bar-group">
+        <h3>Gemini package vs DeepInfra</h3>
+        <div id="costBars"></div>
+        <div class="tiny" id="costBarsNote">—</div>
+      </div>
+      <div class="bar-group">
+        <h3>DeepInfra cost components</h3>
+        <div id="deepBars"></div>
+        <div class="tiny" id="deepBarsNote">—</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-title">
+    <span class="step">3</span>
+    <h2>SWE scores — Gemini vs DeepSeek</h2>
+    <small>Updated 26 Dec 2026 · not apples-to-apples across harnesses</small>
+  </div>
+
+  <div class="callout info">
+    <b>Read the label, not just the number.</b> SWE-bench Verified/Pro, SWE-rebench v2, SWE-sweep and DeepSWE use different task sets,
+    agent harnesses and reasoning settings. Vendor scores are self-reported; independent scores come from third-party runs.
+    A missing score means it was not published in the sources checked — it does <b>not</b> mean zero. Use these as directional evidence,
+    and prefer independent runs when comparing models.
+  </div>
+
+  <div class="swe-grid">
+    <div class="swe-card">
+      <h3>🎯 Selected matchup</h3>
+      <div class="sub" id="matchupSub">Gemini 4 Carbon vs DeepSeek V4.1 Flash 1214</div>
+      <div id="matchup"></div>
+      <div class="hint" style="margin-top:10px;">Missing = not published in the sources checked. SWE-bench Verified/Pro and SWE-sweep mix vendor and independent runs; see the table and methodology below.</div>
+    </div>
+    <div class="swe-card">
+      <h3>🧠 What the scores say</h3>
+      <div class="sub">Quick read for the current Gemini 4 family vs DeepSeek on DeepInfra.</div>
+      <ul style="margin:0;padding-left:18px;color:var(--muted);font-size:12.5px;line-height:1.7;">
+        <li><b>SWE-sweep (vendor; harnesses differ):</b> DeepSeek V4.1 Flash <b>13.1%</b> (Claude Code harness); Gemini 4 Neon <b>12.8%</b> Mini-SWE / <b>39.0%</b> provider; Gemini 4 Carbon <b>9.6%</b> Mini-SWE. Don't compare across harnesses.</li>
+        <li><b>SWE-rebench v2 (independent, Dec 2026):</b> Gemini 4 Neon <b>82.7%</b> [high] leads DeepSeek V4.1 Flash <b>55.0%</b> [max] on the 1017 checkpoint.</li>
+        <li><b>SWE-bench Verified (Vals, Sep 2026):</b> DeepSeek V4 Pro 0813 <b>96.4%</b> and V4 Flash 0731 <b>88.8%</b>; Gemini 4 Carbon/Neon have no archived Verified score.</li>
+        <li><b>SWE-bench Pro:</b> Gemini 3.1 Pro <b>46.1%</b> (Scale); DeepSeek V4 Pro/Flash vendor Max <b>55.4% / 52.6%</b>; Gemini 4 family not published.</li>
+        <li><b>Bottom line:</b> On the independent SWE-rebench board that includes both, Gemini 4 Neon is well ahead of DeepSeek V4.1 Flash; DeepSeek V4 Pro/Flash have strong SWE-bench Verified numbers, and V4.1 Flash is much cheaper per token. No model sweeps every board.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="table-scroll" style="margin-bottom:18px;">
+    <table>
+      <thead>
+        <tr>
+          <th>Model</th>
+          <th>Access</th>
+          <th class="num">SWE-bench Verified</th>
+          <th class="num">SWE-bench Pro</th>
+          <th class="num">SWE-rebench v2</th>
+          <th class="num">SWE-sweep</th>
+          <th class="num">DeepSWE</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody id="sweBody"></tbody>
+    </table>
+  </div>
+
+  <div class="section-title">
+    <span class="step">4</span>
+    <h2>What you actually get</h2>
+    <small>Cost is only half the decision</small>
+  </div>
+
+  <div class="swe-grid">
+    <div class="pc gemini">
+      <h3>🔷 Gemini package</h3>
+      <ul>
+        <li><b>Flat price:</b> $60 or $100/mo (editable) — no per-token bill, but usage is capped by plan limits.</li>
+        <li><b>Model access:</b> Gemini 4 Carbon on Ultra; Gemini 4 Neon on Pro/Ultra; Gemini 3.1 Pro as older baseline.</li>
+        <li><b>Apps included:</b> Gemini app, Workspace integration, 20/30 TB storage, YouTube Premium family, Antigravity.</li>
+        <li><b>No API key:</b> the consumer plan is for chat/app use; automation needs a separate Gemini API bill.</li>
+        <li><b>Best for:</b> interactive coding/chat/research, Google Workspace users, people who want a predictable flat bill and no API plumbing.</li>
+      </ul>
+    </div>
+    <div class="pc deep">
+      <h3>🟣 DeepInfra (DeepSeek)</h3>
+      <ul>
+        <li><b>Pay-per-token:</b> at the default heavy + harness workload, <b id="pcDeepCost">$43.59/mo</b>; no monthly minimum.</li>
+        <li><b>API-first:</b> OpenAI + Anthropic-compatible endpoints, 1M context, tool calling, cached input pricing.</li>
+        <li><b>One bill for more:</b> DeepInfra also hosts image, TTS, ASR, music and video models (priced separately).</li>
+        <li><b>No app/Workspace bundle:</b> you bring your own harness (Open Interpreter, Claude Code, scripts, cron, n8n).</li>
+        <li><b>Best for:</b> automated agents, commit/push/update harnesses, high-volume coding, and API workloads where cost scales with tokens.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="callout good">
+    <b>The one thing that flips the comparison:</b> a Gemini package is not API access. If you want Gemini models inside your harness,
+    you pay Gemini API rates separately — the flat $60/$100 plan only covers the Gemini app and its usage limits.
+    DeepInfra is API-first, so the comparison above is really <b>flat app subscription</b> vs <b>pay-per-token API</b>.
+  </div>
+
+  <details class="method">
+    <summary>📐 Methodology, assumptions &amp; sources</summary>
+    <div class="method-body">
+      <b>Cost model</b>
+      <ul>
+        <li><b>DeepInfra prices (USD per 1M tokens, checked 26 Dec 2026):</b> DeepSeek V4.1 Flash 1214 — $0.098 in / $0.294 out / $0.003 cached;
+          DeepSeek V4 Flash — $0.09 / $0.18 / $0.018; DeepSeek V3.2 — $0.26 / $0.38 / $0.13; DeepSeek V4 Pro 0813 — $1.30 / $2.60 / $0.10.</li>
+        <li><b>Effective input rate</b> = <code>inRate × (1 − cache%) + cachedRate × cache%</code>; cached input is assumed to hit at the entered cache rate.</li>
+        <li><b>Harness tokens</b> = <code>runs/day × days/month × k tokens/run / 1000</code> (millions). Default: 40 × 30 × 120k = 144M in and 12M out per month.</li>
+        <li><b>Break-even / budget power</b> = Gemini price ÷ DeepInfra cost at the same workload. Break-even tokens = workload tokens × that multiple.</li>
+        <li><b>FX:</b> editable, default 0.79 GBP per USD. All DeepInfra prices are USD; GBP figures are conversions, not DeepInfra charges.</li>
+        <li><b>Gemini prices (checked 26 Dec 2026):</b> US Google One AI plans — Plus $4.99, Pro $19.99, Ultra 5x $99.99, Ultra 20x $199.99;
+          UK — Plus £4.49, Pro £18.99, Ultra 5x £79.99, Ultra 20x £189.99. The $60 preset is a modelled lower/regional/promo price; edit it to match your quote.</li>
+        <li><b>Gemini usage caps</b> are compute-based over 5-hour and weekly windows, not published token caps. This page models the package as a flat monthly cost.</li>
+      </ul>
+      <b>SWE score sources</b>
+      <ul>
+        <li><a href="https://deepmind.google/models/gemini/" target="_blank" rel="noopener">Google DeepMind — Gemini models &amp; benchmark tables</a> (SWE-sweep, FrontierSWE 2, Terminal-Bench; vendor-run, Dec 2026).</li>
+        <li><a href="https://swe-rebench.com/" target="_blank" rel="noopener">SWE-rebench v2</a> (independent, final update Dec 2026; Gemini 4 Neon 82.7%, DeepSeek V4.1 Flash 55.0% on the 1017 checkpoint).</li>
+        <li><a href="https://vals.ai/benchmarks/swebench" target="_blank" rel="noopener">Vals AI — SWE-bench Verified</a> (independent Mini-SWE-agent, archived Sep 2026; DeepSeek V4 Pro 96.4%, V4 Flash 88.8%, V3.2 67.6%).</li>
+        <li><a href="https://scale.com/leaderboard/swe_bench_pro_public" target="_blank" rel="noopener">Scale AI — SWE-bench Pro</a> (Gemini 3.1 Pro 46.1%, DeepSeek V3.2 15.6%).</li>
+        <li><a href="https://deepinfra.com/deepseek-ai/DeepSeek-V4-Flash" target="_blank" rel="noopener">DeepInfra — DeepSeek V4 Flash</a> (vendor SWE Verified / SWE Pro table: V4-Flash Max 79.0% / 52.6%; V4-Pro Max 80.6% / 55.4%).</li>
+        <li><a href="https://deepinfra.com/deepseek-ai/DeepSeek-V4.1-Flash-1214" target="_blank" rel="noopener">DeepInfra — DeepSeek V4.1 Flash 1214</a> (vendor SWE-sweep 13.1%, Terminal-Bench 4.1 61.1%).</li>
+        <li><a href="https://deepinfra.com/deepseek-ai/DeepSeek-V4-Pro-0813" target="_blank" rel="noopener">DeepInfra — DeepSeek V4 Pro 0813</a> (vendor DeepSWE 62.7%, V4-Flash 0731 DeepSWE 54.4%).</li>
+      </ul>
+      <b>Caveats</b>
+      <ul>
+        <li>SWE scores are not directly comparable across vendors, harnesses and reasoning-effort settings. Gemini 4 Carbon/Neon do not have published SWE-bench Verified/Pro scores in the sources checked; their SWE-sweep and SWE-rebench results are shown instead.</li>
+        <li>SWE-sweep harnesses differ: DeepSeek's V4.1 Flash page says its coding-agent benchmarks use the Claude Code harness, while Google reports Gemini 4 Neon at 12.8% with Mini-SWE and 39.0% with a provider harness (Carbon 9.6% Mini-SWE). Treat the SWE-sweep comparison as directional only.</li>
+        <li>DeepSeek V4.1 Flash 1214 was released 14 Dec 2026; SWE-rebench's 55.0% is for the 1017 checkpoint (its Dec 15 note says so), not 1214.</li>
+        <li>Gemini consumer plans do not include Gemini API access. If you need API access, price Gemini API separately; this page compares the subscription to DeepInfra's API.</li>
+        <li>Prices and plan features change; verify with the linked vendor pages before buying.</li>
+      </ul>
+    </div>
+  </details>
+
+  <footer>
+    <a href="https://github.com/rifaterdemsahin/llm-usage-dashboard/actions/workflows/fly-deploy.yml" target="_blank" rel="noopener">
+      <img src="https://github.com/rifaterdemsahin/llm-usage-dashboard/actions/workflows/fly-deploy.yml/badge.svg" alt="Deploy to Fly.io" style="height:20px;vertical-align:middle;" /></a>
+    · <a href="https://github.com/rifaterdemsahin/llm-usage-dashboard" target="_blank" rel="noopener">GitHub repo</a>
+    · <a href="/">Dashboard</a> · <a href="/consolidate">Consolidate</a> · <a href="/compare">Compare</a>
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const STORAGE_KEY = 'llmdash.gemini-vs-deepinfra.v1';
+
+  const GEMINI_MODELS = {
+    carbon: {
+      name: 'Gemini 4 Carbon',
+      plan: 'Google AI Ultra',
+      access: 'Google AI Ultra 5x/20x',
+      verified: null,
+      pro: null,
+      rebench: null,
+      sweep: 9.6,
+      sweepLabel: '9.6% Mini-SWE',
+      deepswe: null,
+      notes: 'DeepMind official: SWE-sweep 9.6% (mini-SWE), FrontierSWE 2 61.2%, Terminal-Bench 4.0 (AA) 65.2%.'
+    },
+    neon: {
+      name: 'Gemini 4 Neon',
+      plan: 'Google AI Pro / Ultra',
+      access: 'Google AI Pro / Ultra',
+      verified: null,
+      pro: null,
+      rebench: 82.7,
+      rebenchLabel: '82.7% [high]',
+      sweep: 12.8,
+      sweepLabel: '12.8% Mini-SWE · 39.0% provider',
+      deepswe: null,
+      notes: 'SWE-rebench v2 Dec 2026: 82.7% [high]. DeepMind: SWE-sweep 12.8% Mini-SWE (39.0% provider), Terminal-Bench 4.1 65.2%, FrontierCode 2.0 46.2%.'
+    },
+    g31pro: {
+      name: 'Gemini 3.1 Pro',
+      plan: 'Older baseline',
+      access: 'Older baseline',
+      verified: 80.6,
+      verifiedLabel: '80.6% vendor',
+      pro: 46.1,
+      proLabel: '46.1% Scale',
+      rebench: null,
+      sweep: null,
+      deepswe: null,
+      notes: 'Compare-page baseline: 80.6% SWE-bench Verified (vendor), 46.1% SWE-bench Pro (Scale standardized); an archived Vals Mini-SWE run also exists.'
+    }
+  };
+
+  const DEEP_MODELS = {
+    v41flash: {
+      name: 'DeepSeek V4.1 Flash 1214',
+      short: 'V4.1 Flash',
+      inRate: 0.098, outRate: 0.294, cachedRate: 0.003,
+      verified: null,
+      pro: null,
+      rebench: 55.0,
+      rebenchLabel: '55.0% [max] · 1017',
+      sweep: 13.1,
+      sweepLabel: '13.1%',
+      deepswe: null,
+      notes: 'DeepSeek/DeepInfra: SWE-sweep 13.1% and Terminal-Bench 4.1 61.1% (DeepSeek reports Claude Code harness). SWE-rebench v2 evaluated the 1017 checkpoint (55.0% [max]); 1214 not yet listed.'
+    },
+    v4flash: {
+      name: 'DeepSeek V4 Flash 0731',
+      short: 'V4 Flash',
+      inRate: 0.09, outRate: 0.18, cachedRate: 0.018,
+      verified: 79.0,
+      verifiedLabel: '79.0% vendor Max · 88.8% Vals',
+      pro: 52.6,
+      proLabel: '52.6% vendor Max',
+      rebench: null,
+      sweep: null,
+      deepswe: 54.4,
+      deepsweLabel: '54.4%',
+      notes: 'DeepSeek table: V4-Flash Max SWE Verified 79.0%, SWE Pro 52.6%; DeepSWE 54.4%; Terminal-Bench 2.1 82.7%. Vals independent: 88.8% (0731, Mini-SWE-agent).'
+    },
+    v4pro: {
+      name: 'DeepSeek V4 Pro 0813',
+      short: 'V4 Pro',
+      inRate: 1.30, outRate: 2.60, cachedRate: 0.10,
+      verified: 80.6,
+      verifiedLabel: '80.6% vendor Max · 96.4% Vals',
+      pro: 55.4,
+      proLabel: '55.4% vendor Max',
+      rebench: null,
+      sweep: null,
+      deepswe: 62.7,
+      deepsweLabel: '62.7%',
+      notes: 'DeepSeek table: V4-Pro Max SWE Verified 80.6%, SWE Pro 55.4%; DeepSWE 62.7%; Terminal-Bench 2.1 87.9%. Vals independent: 96.4% (Mini-SWE-agent).'
+    },
+    v32: {
+      name: 'DeepSeek V3.2',
+      short: 'V3.2',
+      inRate: 0.26, outRate: 0.38, cachedRate: 0.13,
+      verified: 67.6,
+      verifiedLabel: '67.6% Vals',
+      pro: 15.6,
+      proLabel: '15.6% Scale',
+      rebench: null,
+      sweep: null,
+      deepswe: null,
+      notes: 'Budget baseline: Vals SWE-bench Verified 67.6% (Mini-SWE-agent); Scale SWE-bench Pro 15.6%.'
+    }
+  };
+
+  const SWE_ROWS = [
+    { key: 'g-carbon', group: 'gemini', model: 'carbon' },
+    { key: 'g-neon', group: 'gemini', model: 'neon' },
+    { key: 'g-g31pro', group: 'gemini', model: 'g31pro' },
+    { key: 'd-v41flash', group: 'deep', model: 'v41flash' },
+    { key: 'd-v4pro', group: 'deep', model: 'v4pro' },
+    { key: 'd-v4flash', group: 'deep', model: 'v4flash' },
+    { key: 'd-v32', group: 'deep', model: 'v32' }
+  ];
+
+  const SWE_METRICS = [
+    { key: 'verified', label: 'SWE-bench Verified', desc: 'Standard 500-task benchmark' },
+    { key: 'pro', label: 'SWE-bench Pro', desc: 'Harder, agentic benchmark' },
+    { key: 'rebench', label: 'SWE-rebench v2', desc: 'Independent, final update Dec 2026' },
+    { key: 'sweep', label: 'SWE-sweep', desc: 'Vendor-run; harness varies (mini-SWE / provider / Claude Code)' },
+    { key: 'deepswe', label: 'DeepSWE', desc: 'Vendor agentic SWE benchmark' }
+  ];
+
+  const PROFILES = {
+    typical: { inM: 60, outM: 10 },
+    heavy: { inM: 300, outM: 60 },
+    extreme: { inM: 600, outM: 120 }
+  };
+
+  const DEFAULTS = {
+    geminiPrice: 100,
+    geminiModel: 'carbon',
+    deepModel: 'v41flash',
+    inM: 300,
+    outM: 60,
+    cachePct: 50,
+    harnessOn: true,
+    runsPerDay: 40,
+    daysPerMonth: 30,
+    harnessInK: 120,
+    harnessOutK: 10,
+    fx: 0.79
+  };
+
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const num = (v, fallback) => { const n = parseFloat(v); return Number.isFinite(n) ? n : fallback; };
+
+  const usd = (v, digits) => {
+    const d = digits === undefined ? 2 : digits;
+    const sign = v < 0 ? '−' : '';
+    return sign + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  };
+  const gbp = (v, digits) => {
+    const d = digits === undefined ? 2 : digits;
+    const sign = v < 0 ? '−' : '';
+    return sign + '£' + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
+  };
+  const fmtM = (v) => {
+    if (!Number.isFinite(v)) return '—';
+    if (v >= 1000) return (v / 1000).toLocaleString('en-GB', { maximumFractionDigits: 2 }) + 'B';
+    return v.toLocaleString('en-GB', { maximumFractionDigits: 1 }) + 'M';
+  };
+  const pct = (v) => v.toLocaleString('en-GB', { maximumFractionDigits: 1 }) + '%';
+
+  function sanitiseState(raw) {
+    const s = Object.assign({}, DEFAULTS, raw || {});
+    s.geminiPrice = clamp(num(s.geminiPrice, DEFAULTS.geminiPrice), 0, 1000);
+    s.geminiModel = GEMINI_MODELS[s.geminiModel] ? s.geminiModel : DEFAULTS.geminiModel;
+    s.deepModel = DEEP_MODELS[s.deepModel] ? s.deepModel : DEFAULTS.deepModel;
+    s.inM = clamp(num(s.inM, DEFAULTS.inM), 0, 100000);
+    s.outM = clamp(num(s.outM, DEFAULTS.outM), 0, 100000);
+    s.cachePct = clamp(num(s.cachePct, DEFAULTS.cachePct), 0, 100);
+    s.harnessOn = !!s.harnessOn;
+    s.runsPerDay = clamp(num(s.runsPerDay, DEFAULTS.runsPerDay), 0, 10000);
+    s.daysPerMonth = clamp(num(s.daysPerMonth, DEFAULTS.daysPerMonth), 0, 31);
+    s.harnessInK = clamp(num(s.harnessInK, DEFAULTS.harnessInK), 0, 10000);
+    s.harnessOutK = clamp(num(s.harnessOutK, DEFAULTS.harnessOutK), 0, 10000);
+    s.fx = clamp(num(s.fx, DEFAULTS.fx), 0.1, 2);
+    return s;
+  }
+
+  function readState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return sanitiseState(JSON.parse(raw));
+    } catch (e) {}
+    return sanitiseState(DEFAULTS);
+  }
+
+  function saveState(s) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch (e) {}
+  }
+
+  function readDOM() {
+    return sanitiseState({
+      geminiPrice: $('geminiPrice').value,
+      geminiModel: $('geminiModel').value,
+      deepModel: $('deepModel').value,
+      inM: $('inM').value,
+      outM: $('outM').value,
+      cachePct: $('cachePct').value,
+      harnessOn: $('harnessOn').checked,
+      runsPerDay: $('runsPerDay').value,
+      daysPerMonth: $('daysPerMonth').value,
+      harnessInK: $('harnessInK').value,
+      harnessOutK: $('harnessOutK').value,
+      fx: $('fx').value
+    });
+  }
+
+  function syncInputs(s) {
+    $('geminiPrice').value = s.geminiPrice;
+    $('geminiModel').value = s.geminiModel;
+    $('deepModel').value = s.deepModel;
+    $('inM').value = s.inM;
+    $('outM').value = s.outM;
+    $('cachePct').value = s.cachePct;
+    $('harnessOn').checked = s.harnessOn;
+    $('runsPerDay').value = s.runsPerDay;
+    $('daysPerMonth').value = s.daysPerMonth;
+    $('harnessInK').value = s.harnessInK;
+    $('harnessOutK').value = s.harnessOutK;
+    $('fx').value = s.fx;
+  }
+
+  function compute(s) {
+    const g = GEMINI_MODELS[s.geminiModel];
+    const m = DEEP_MODELS[s.deepModel];
+    const cache = clamp(s.cachePct, 0, 100) / 100;
+    const effIn = m.inRate * (1 - cache) + m.cachedRate * cache;
+
+    const harnessInM = s.harnessOn ? s.runsPerDay * s.daysPerMonth * s.harnessInK / 1000 : 0;
+    const harnessOutM = s.harnessOn ? s.runsPerDay * s.daysPerMonth * s.harnessOutK / 1000 : 0;
+
+    const directInUSD = s.inM * effIn;
+    const directOutUSD = s.outM * m.outRate;
+    const harnessInUSD = harnessInM * effIn;
+    const harnessOutUSD = harnessOutM * m.outRate;
+    const deepUSD = directInUSD + directOutUSD + harnessInUSD + harnessOutUSD;
+    const geminiUSD = s.geminiPrice;
+
+    const totalInM = s.inM + harnessInM;
+    const totalOutM = s.outM + harnessOutM;
+    const totalTokensM = totalInM + totalOutM;
+    const harnessTokensM = harnessInM + harnessOutM;
+    const harnessSharePct = totalTokensM > 0 ? harnessTokensM / totalTokensM * 100 : 0;
+
+    const diffUSD = geminiUSD - deepUSD; // positive = DeepInfra cheaper
+    const savingPct = geminiUSD > 0 ? diffUSD / geminiUSD * 100 : 0;
+    const multiple = deepUSD > 0 ? geminiUSD / deepUSD : 0;
+    const breakEvenTokensM = totalTokensM * multiple;
+    const effectiveDeepPerM = totalTokensM > 0 ? deepUSD / totalTokensM : 0;
+    const effectiveGeminiPerM = totalTokensM > 0 ? geminiUSD / totalTokensM : 0;
+
+    return {
+      g, m, effIn, cache,
+      harnessInM, harnessOutM, harnessTokensM, harnessSharePct,
+      directInUSD, directOutUSD, harnessInUSD, harnessOutUSD,
+      deepUSD, geminiUSD, totalInM, totalOutM, totalTokensM,
+      diffUSD, savingPct, multiple, breakEvenTokensM,
+      effectiveDeepPerM, effectiveGeminiPerM,
+      deepGBP: deepUSD * s.fx, geminiGBP: geminiUSD * s.fx, diffGBP: diffUSD * s.fx
+    };
+  }
+
+  function barHTML(label, valueGBP, maxGBP, color, opts) {
+    opts = opts || {};
+    const pctW = maxGBP > 0 ? clamp(valueGBP / maxGBP * 100, 0, 100) : 0;
+    return '<div class="bar-row' + (opts.total ? ' total' : '') + '">' +
+      '<div class="bar-top"><span>' + label + '</span><span>' + gbp(valueGBP) + '</span></div>' +
+      '<div class="bar-track"><div class="bar-fill" style="width:' + pctW.toFixed(1) + '%;background:' + color + '"></div></div>' +
+      '</div>';
+  }
+
+  function sweCell(model, metric) {
+    const v = model[metric];
+    if (v === null || v === undefined) {
+      return '<div class="swe-missing">not published</div>';
+    }
+    const label = model[metric + 'Label'] || (v.toLocaleString('en-GB', { maximumFractionDigits: 1 }) + '%');
+    return '<div class="swe-val"><b>' + label + '</b></div>' +
+      '<div class="swe-track"><div class="swe-fill ' + (model === GEMINI_MODELS.carbon || model === GEMINI_MODELS.neon || model === GEMINI_MODELS.g31pro ? 'gem' : 'deep') + '" style="width:' + clamp(v, 0, 100).toFixed(1) + '%"></div></div>';
+  }
+
+  function renderMatchup(s, c) {
+    const g = GEMINI_MODELS[s.geminiModel];
+    const m = DEEP_MODELS[s.deepModel];
+    $('matchupSub').textContent = g.name + ' vs ' + m.name;
+    let html = '';
+    for (const metric of SWE_METRICS) {
+      const gv = g[metric.key];
+      const mv = m[metric.key];
+      let verdict = '';
+      if (gv !== null && gv !== undefined && mv !== null && mv !== undefined) {
+        if (metric.key === 'rebench' || metric.key === 'deepswe') {
+          if (gv > mv) verdict = '<span class="winner">Gemini higher</span>';
+          else if (mv > gv) verdict = '<span class="winner">DeepSeek higher</span>';
+          else verdict = '<span class="muted">tie</span>';
+        } else {
+          verdict = '<span class="muted">sources / harness differ</span>';
+        }
+      }
+      html += '<div class="swe-metric">' +
+        '<div class="metric-head"><div><span class="metric-name">' + metric.label + '</span>' +
+        '<span class="metric-desc">' + metric.desc + '</span></div>' + verdict + '</div>' +
+        '<div class="metric-values">' +
+        '<div><div class="swe-val gem"><span>Gemini</span></div>' + sweCell(g, metric.key) + '</div>' +
+        '<div><div class="swe-val deep"><span>DeepSeek</span></div>' + sweCell(m, metric.key) + '</div>' +
+        '</div></div>';
+    }
+    $('matchup').innerHTML = html;
+  }
+
+  function renderSweTable(s) {
+    const rows = [];
+    for (const row of SWE_ROWS) {
+      const group = row.group;
+      const model = group === 'gemini' ? GEMINI_MODELS[row.model] : DEEP_MODELS[row.model];
+      const selected = (group === 'gemini' && row.model === s.geminiModel) || (group === 'deep' && row.model === s.deepModel);
+      const val = (metric) => {
+        const v = model[metric];
+        if (v === null || v === undefined) return '<span class="muted">—</span>';
+        return model[metric + 'Label'] || (v.toLocaleString('en-GB', { maximumFractionDigits: 1 }) + '%');
+      };
+      const name = group === 'gemini' ? model.name : model.name;
+      const access = group === 'gemini' ? model.access : 'DeepInfra API';
+      rows.push('<tr' + (selected ? ' class="selected"' : '') + '>' +
+        '<td><b>' + name + '</b>' + (selected ? '<span class="badge ' + (group === 'gemini' ? 'gemini' : 'deep') + '">selected</span>' : '') + '</td>' +
+        '<td>' + access + '</td>' +
+        '<td class="num">' + val('verified') + '</td>' +
+        '<td class="num">' + val('pro') + '</td>' +
+        '<td class="num">' + val('rebench') + '</td>' +
+        '<td class="num">' + val('sweep') + '</td>' +
+        '<td class="num">' + val('deepswe') + '</td>' +
+        '<td class="muted">' + model.notes + '</td>' +
+        '</tr>');
+    }
+    $('sweBody').innerHTML = rows.join('');
+  }
+
+  function render() {
+    const s = readDOM();
+    saveState(s);
+    const c = compute(s);
+
+    $('sumGemini').textContent = usd(c.geminiUSD);
+    $('sumGeminiSub').textContent = gbp(c.geminiGBP) + '/mo · ' + c.g.name;
+    $('sumDeep').textContent = usd(c.deepUSD);
+    $('sumDeepSub').textContent = gbp(c.deepGBP) + '/mo · ' + c.m.name + (s.harnessOn ? ' + harness' : '');
+    $('pcDeepCost').textContent = usd(c.deepUSD) + '/mo';
+
+    const diffCard = $('sumDiffCard');
+    const diffBig = $('sumDiff');
+    const diffSub = $('sumDiffSub');
+    diffCard.classList.remove('good', 'bad', 'warn');
+    if (c.geminiUSD <= 0) {
+      diffCard.classList.add('warn');
+      diffBig.textContent = '—';
+      diffSub.textContent = 'Set a Gemini package price to compare';
+    } else if (c.diffUSD >= 0) {
+      diffCard.classList.add('good');
+      diffBig.textContent = 'Save ' + usd(c.diffUSD);
+      diffSub.textContent = 'per month · ' + pct(Math.abs(c.savingPct)) + ' lower · DeepInfra is cheaper at this volume';
+    } else {
+      diffCard.classList.add('bad');
+      diffBig.textContent = 'Costs ' + usd(Math.abs(c.diffUSD)) + ' more';
+      diffSub.textContent = 'per month · Gemini package is cheaper at this volume';
+    }
+
+    if (c.multiple > 0) {
+      $('sumBreak').textContent = c.multiple.toLocaleString('en-GB', { maximumFractionDigits: 2 }) + '×';
+      $('sumBreakSub').textContent = usd(c.geminiUSD) + ' buys ' + c.multiple.toLocaleString('en-GB', { maximumFractionDigits: 2 }) + '× this workload on DeepInfra (~' + fmtM(c.breakEvenTokensM) + ' tokens/mo)';
+    } else {
+      $('sumBreak').textContent = '—';
+      $('sumBreakSub').textContent = 'Add token volume to compute budget power';
+    }
+
+    $('harnessTokens').textContent = s.harnessOn ? (fmtM(c.harnessInM) + ' in + ' + fmtM(c.harnessOutM) + ' out / mo') : 'Harness excluded';
+    $('harnessShare').textContent = s.harnessOn ? (pct(c.harnessSharePct) + ' of text tokens') : 'Add harness traffic when needed';
+
+    const callout = $('resultCallout');
+    if (c.geminiUSD <= 0) {
+      callout.className = 'result-callout';
+      callout.innerHTML = '<b>Set a Gemini package price</b> to compare against DeepInfra. At this workload DeepInfra costs <b>' + usd(c.deepUSD) + '/mo</b> (' + gbp(c.deepGBP) + ').';
+    } else if (c.diffUSD >= 0) {
+      callout.className = 'result-callout good';
+      callout.innerHTML = '<b>DeepInfra is cheaper at this workload:</b> ' + usd(c.deepUSD) + '/mo (' + gbp(c.deepGBP) + ') vs ' +
+        usd(c.geminiUSD) + ' for the Gemini package — a saving of <b>' + usd(c.diffUSD) + '/mo (' + gbp(c.diffGBP) + ', ' + pct(Math.abs(c.savingPct)) + ')</b>. ' +
+        'Your ' + usd(c.geminiUSD) + ' budget buys <b>' + c.multiple.toLocaleString('en-GB', { maximumFractionDigits: 2 }) + '×</b> this workload on DeepInfra (~' + fmtM(c.breakEvenTokensM) + ' tokens/mo). ' +
+        'At ' + usd(c.effectiveDeepPerM, 4) + '/M blended, DeepInfra is pay-per-token; the Gemini package is flat with usage caps and no API key.';
+    } else {
+      callout.className = 'result-callout bad';
+      callout.innerHTML = '<b>The Gemini package is cheaper at this workload:</b> ' + usd(c.geminiUSD) + '/mo vs ' + usd(c.deepUSD) + '/mo on DeepInfra — DeepInfra costs <b>' +
+        usd(Math.abs(c.diffUSD)) + '/mo more</b> (' + gbp(Math.abs(c.diffGBP)) + '). ' +
+        'Your ' + usd(c.geminiUSD) + ' budget would buy only ' + c.multiple.toLocaleString('en-GB', { maximumFractionDigits: 2 }) + '× this workload on DeepInfra (~' + fmtM(c.breakEvenTokensM) + ' tokens/mo). ' +
+        'Consider the cheaper DeepSeek models, or the Gemini package if you also value the app/Workspace bundle.';
+    }
+
+    // Cost bars
+    const maxGBP = Math.max(c.geminiGBP, c.deepGBP, 1);
+    let costBars = '';
+    costBars += barHTML('Gemini package · flat', c.geminiGBP, maxGBP, 'var(--gemini)');
+    costBars += barHTML('DeepInfra · ' + c.m.short, c.deepGBP, maxGBP, 'var(--deepseek)');
+    $('costBars').innerHTML = costBars;
+    $('costBarsNote').textContent = 'At this volume DeepInfra is ' + (c.diffUSD >= 0 ? c.multiple.toLocaleString('en-GB', { maximumFractionDigits: 2 }) + '× cheaper' : 'more expensive') +
+      ' than the Gemini package · ' + fmtM(c.totalTokensM) + ' tokens/mo · effective DeepInfra ' + usd(c.effectiveDeepPerM, 4) + '/M.';
+
+    let deepBars = '';
+    deepBars += barHTML('Direct input (effective ' + usd(c.effIn, 4) + '/M)', c.directInUSD * s.fx, maxGBP, 'var(--gemini)');
+    deepBars += barHTML('Direct output', c.directOutUSD * s.fx, maxGBP, 'var(--deepseek)');
+    if (s.harnessOn && c.harnessInUSD > 0) deepBars += barHTML('Harness input', c.harnessInUSD * s.fx, maxGBP, 'var(--accent)');
+    if (s.harnessOn && c.harnessOutUSD > 0) deepBars += barHTML('Harness output', c.harnessOutUSD * s.fx, maxGBP, 'var(--deepinfra)');
+    deepBars += barHTML('DeepInfra total', c.deepGBP, maxGBP, 'var(--good)', { total: true });
+    $('deepBars').innerHTML = deepBars;
+    $('deepBarsNote').textContent = 'Pay-as-you-go in USD: ' + usd(c.deepUSD) + '/mo. No monthly minimum; cached input priced at ' + usd(c.m.cachedRate, 3) + '/M.';
+
+    renderMatchup(s, c);
+    renderSweTable(s);
+
+    // Active states
+    document.querySelectorAll('[data-price]').forEach(function (btn) {
+      const p = parseFloat(btn.getAttribute('data-price'));
+      btn.classList.toggle('active', Math.abs(p - s.geminiPrice) < 0.005);
+    });
+    document.querySelectorAll('[data-profile]').forEach(function (btn) {
+      const p = PROFILES[btn.getAttribute('data-profile')];
+      btn.classList.toggle('active', !!p && Math.abs(p.inM - s.inM) < 0.005 && Math.abs(p.outM - s.outM) < 0.005);
+    });
+
+    $('resultStamp').textContent = 'Live calculation · USD→GBP ' + s.fx.toFixed(2) + ' · ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function syncDisabled() {
+    for (const id of ['runsPerDay', 'daysPerMonth', 'harnessInK', 'harnessOutK']) {
+      $(id).disabled = !$('harnessOn').checked;
+    }
+  }
+
+  function bind() {
+    const ids = ['geminiPrice', 'geminiModel', 'deepModel', 'inM', 'outM', 'cachePct', 'harnessOn', 'runsPerDay', 'daysPerMonth', 'harnessInK', 'harnessOutK', 'fx'];
+    for (const id of ids) {
+      const el = $(id);
+      if (!el) continue;
+      el.addEventListener('input', render);
+      el.addEventListener('change', render);
+    }
+    $('harnessOn').addEventListener('change', syncDisabled);
+    document.querySelectorAll('[data-price]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        $('geminiPrice').value = btn.getAttribute('data-price');
+        render();
+      });
+    });
+    document.querySelectorAll('[data-profile]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const p = PROFILES[btn.getAttribute('data-profile')];
+        if (!p) return;
+        $('inM').value = p.inM;
+        $('outM').value = p.outM;
+        render();
+      });
+    });
+    $('resetBtn').addEventListener('click', function () {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      syncInputs(DEFAULTS);
+      syncDisabled();
+      render();
+    });
+    syncDisabled();
+  }
+
+  const initial = readState();
+  syncInputs(initial);
+  bind();
+  render();
+})();
+</script>
+</body>
+</html>

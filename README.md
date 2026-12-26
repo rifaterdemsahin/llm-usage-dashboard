@@ -14,6 +14,7 @@ Log in with **Microsoft Entra ID (Azure)** as `info@deliverypilot.net` and your 
 - **Live app:** https://llm-usage-dashboard.fly.dev/
 - **Manual checks (all 6 providers):** https://llm-usage-dashboard.fly.dev/checks
 - **Consolidate estimator (maxed-out 3 × £20 + harness → DeepSeek/DeepInfra):** https://llm-usage-dashboard.fly.dev/consolidate
+- **Gemini vs DeepInfra (SWE scores + $60/$100 package comparison):** https://llm-usage-dashboard.fly.dev/gemini-vs-deepinfra
 - **Errors &amp; scopes:** https://llm-usage-dashboard.fly.dev/errors
 - **MongoDB config:** https://llm-usage-dashboard.fly.dev/mongo
 - **Health check:** https://llm-usage-dashboard.fly.dev/healthz

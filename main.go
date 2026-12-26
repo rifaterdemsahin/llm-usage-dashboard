@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-//go:embed index.html checks.html compare.html consolidate.html errors.html mongo.html
+//go:embed index.html checks.html compare.html consolidate.html gemini-vs-deepinfra.html errors.html mongo.html
 var content embed.FS
 
 const (
@@ -367,6 +367,8 @@ func staticHandler(w http.ResponseWriter, r *http.Request) {
 		file = "compare.html"
 	case "/consolidate", "/consolidate.html":
 		file = "consolidate.html"
+	case "/gemini-vs-deepinfra", "/gemini-vs-deepinfra.html":
+		file = "gemini-vs-deepinfra.html"
 	case "/errors", "/errors.html":
 		file = "errors.html"
 	case "/mongo", "/mongo.html":
